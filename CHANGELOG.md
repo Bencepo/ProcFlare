@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Settings window: "Seen procs" button opens a copyable log of every proc seen (spell ID, name, class, count, date), with a "Clear" button.
 - Code cleanup, no change in behaviour.
