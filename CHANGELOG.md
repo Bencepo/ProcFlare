@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Settings window: "Seen procs" button opens a copyable log of every proc seen (spell ID, name, class, count, date), with a "Clear" button.
 - Code cleanup, no change in behaviour.
 - Settings window: "More from Bencepo" button in the footer links to all Bencepo addons (BencepoUI 6).
 

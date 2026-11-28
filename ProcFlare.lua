@@ -16,9 +16,9 @@
 local ADDON = ...
 local floor, min, max, huge = math.floor, math.min, math.max, math.huge
 local format = string.format
-local tinsert, tremove, tsort = table.insert, table.remove, table.sort
+local tconcat, tinsert, tremove, tsort = table.concat, table.insert, table.remove, table.sort
 local ipairs, pairs, pcall, tonumber, tostring, type, wipe = ipairs, pairs, pcall, tonumber, tostring, type, wipe
-local GetTime, time = GetTime, time
+local date, GetTime, time = date, GetTime, time
 local issecret = issecretvalue or function() return false end
 local PREFIX = "|cff4fb3ffProcFlare:|r "
 
@@ -463,9 +463,12 @@ local recentCasts = {} -- spell name -> time of your last cast
 local targetBaseline = true
 local previewUntil
 
+local MAX_PROC_LOG = 300
+
 local function remember(spellId)
 	countProc(spellId)
-	db.seen[spellId] = time()
+	local now = time()
+	db.seen[spellId] = now
 	-- keep the 12 newest
 	local n, oldest, oldestT = 0, nil, huge
 	for id, t in pairs(db.seen) do
@@ -473,6 +476,29 @@ local function remember(spellId)
 		if t < oldestT then oldest, oldestT = id, t end
 	end
 	if n > 12 and oldest then db.seen[oldest] = nil end
+
+	if issecret(spellId) or type(spellId) ~= "number" then return end
+	local name = spellName(spellId)
+	if issecret(name) or type(name) ~= "string" then return end
+	local class = (not issecret(CLASS) and type(CLASS) == "string") and CLASS or ""
+	local log = db.procLog
+	local entry = log[spellId]
+	if entry then
+		entry.name = name
+		entry.count = (tonumber(entry.count) or 0) + 1
+		entry.first = tonumber(entry.first) or now
+		entry.last = now
+		entry.class = class
+	else
+		local total, oldestId, oldestLast = 0, nil, huge
+		for id, e in pairs(log) do
+			total = total + 1
+			local last = tonumber(e.last) or 0
+			if last < oldestLast then oldestId, oldestLast = id, last end
+		end
+		if total >= MAX_PROC_LOG and oldestId ~= nil then log[oldestId] = nil end
+		log[spellId] = { name = name, count = 1, first = now, last = now, class = class }
+	end
 end
 
 local function isProc(a, now, onTarget)
@@ -1085,16 +1111,171 @@ local function applyMinimap()
 	if db.showMinimap then LDBIcon:Show(ADDON) else LDBIcon:Hide(ADDON) end
 end
 
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+local COPY_BACKDROP = { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 }
+local ACCENT = { 0.31, 0.70, 1, 1 }
+local RAW_VERSION = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")
+local VERSION = (RAW_VERSION and RAW_VERSION ~= "" and not RAW_VERSION:find("@")) and RAW_VERSION or "dev"
+
+local seenFrame
+local seenList, seenPool, seenLines = {}, {}, {}
+local function sortSeenProcs(a, b)
+	if a.last ~= b.last then return a.last > b.last end
+	return a.id < b.id
+end
+
+local function seenProcsText()
+	wipe(seenList)
+	local n = 0
+	for id, e in pairs((db and db.procLog) or EMPTY) do
+		if type(id) == "number" and type(e) == "table" then
+			n = n + 1
+			local r = seenPool[n]
+			if not r then
+				r = {}
+				seenPool[n] = r
+			end
+			r.id = id
+			r.name = type(e.name) == "string" and e.name or ""
+			r.class = type(e.class) == "string" and e.class or ""
+			r.count = tonumber(e.count) or 0
+			r.last = tonumber(e.last) or 0
+			seenList[n] = r
+		end
+	end
+	tsort(seenList, sortSeenProcs)
+	wipe(seenLines)
+	seenLines[1] = format("ProcFlare %s seen procs (%d)", VERSION, n)
+	for i = 1, n do
+		local r = seenList[i]
+		local day = r.last > 0 and tostring(date("%Y-%m-%d", r.last)) or ""
+		seenLines[i + 1] = format("%d\t%s\t%s\t%d\t%s", r.id, r.name, r.class, r.count, day)
+	end
+	return tconcat(seenLines, "\n")
+end
+
+local function refreshSeenProcs()
+	if not seenFrame then return end
+	local text = seenProcsText()
+	seenFrame.text = text
+	seenFrame.edit:SetText(text)
+	seenFrame.edit:SetFocus()
+	seenFrame.edit:HighlightText()
+end
+
+local function clearSeenProcs()
+	if db and db.procLog then wipe(db.procLog) end
+	refreshSeenProcs()
+end
+
+local function showSeenProcs()
+	if not seenFrame then
+		local f = CreateFrame("Frame", "ProcFlareSeenProcsFrame", UIParent, "BackdropTemplate")
+		f:SetSize(560, 380)
+		f:SetPoint("CENTER")
+		f:SetFrameStrata("FULLSCREEN_DIALOG")
+		f:SetToplevel(true)
+		f:SetClampedToScreen(true)
+		f:EnableMouse(true)
+		f:SetMovable(true)
+		f:RegisterForDrag("LeftButton")
+		f:SetScript("OnDragStart", f.StartMoving)
+		f:SetScript("OnDragStop", f.StopMovingOrSizing)
+		f:SetBackdrop(COPY_BACKDROP)
+		f:SetBackdropColor(0.059, 0.075, 0.094, 0.97)
+		f:SetBackdropBorderColor(0.157, 0.192, 0.235, 1)
+		tinsert(UISpecialFrames, "ProcFlareSeenProcsFrame")
+		local top = f:CreateTexture(nil, "ARTWORK")
+		top:SetPoint("TOPLEFT", 1, -1)
+		top:SetPoint("TOPRIGHT", -1, -1)
+		top:SetHeight(2)
+		top:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+		local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		title:SetPoint("TOPLEFT", 14, -12)
+		title:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
+		title:SetText("Seen procs")
+		local close = CreateFrame("Button", nil, f, "BackdropTemplate")
+		close:SetSize(22, 22)
+		close:SetPoint("TOPRIGHT", -8, -8)
+		close:SetBackdrop(COPY_BACKDROP)
+		close:SetBackdropColor(0.110, 0.137, 0.173, 1)
+		close:SetBackdropBorderColor(0.157, 0.192, 0.235, 1)
+		local x = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		x:SetPoint("CENTER", 0, 1)
+		x:SetText("x")
+		close:SetScript("OnClick", function() f:Hide() end)
+		close:SetScript("OnEnter", function() close:SetBackdropBorderColor(ACCENT[1], ACCENT[2], ACCENT[3], 1) end)
+		close:SetScript("OnLeave", function() close:SetBackdropBorderColor(0.157, 0.192, 0.235, 1) end)
+		local well = CreateFrame("Frame", nil, f, "BackdropTemplate")
+		well:SetPoint("TOPLEFT", 12, -36)
+		well:SetPoint("BOTTOMRIGHT", -12, 38)
+		well:SetBackdrop(COPY_BACKDROP)
+		well:SetBackdropColor(0.043, 0.055, 0.071, 1)
+		well:SetBackdropBorderColor(0.157, 0.192, 0.235, 1)
+		local scroll = CreateFrame("ScrollFrame", nil, well, "UIPanelScrollFrameTemplate")
+		scroll:SetPoint("TOPLEFT", 8, -6)
+		scroll:SetPoint("BOTTOMRIGHT", -28, 6)
+		local edit = CreateFrame("EditBox", nil, scroll)
+		edit:SetMultiLine(true)
+		edit:SetAutoFocus(false)
+		edit:SetFontObject(ChatFontNormal)
+		edit:SetWidth(496)
+		edit:SetMaxLetters(0)
+		edit:SetScript("OnEscapePressed", function() f:Hide() end)
+		edit:SetScript("OnTextChanged", function(self, user)
+			if user and f.text and self:GetText() ~= f.text then
+				self:SetText(f.text)
+				self:HighlightText()
+			end
+		end)
+		edit:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+		edit:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+		scroll:SetScrollChild(edit)
+		scroll:SetScript("OnMouseUp", function() edit:SetFocus(); edit:HighlightText() end)
+		local clear = CreateFrame("Button", nil, f, "BackdropTemplate")
+		clear:SetSize(80, 22)
+		clear:SetPoint("BOTTOMRIGHT", -12, 8)
+		clear:SetBackdrop(COPY_BACKDROP)
+		clear:SetBackdropColor(0.110, 0.137, 0.173, 1)
+		clear:SetBackdropBorderColor(0.157, 0.192, 0.235, 1)
+		local cfs = clear:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		cfs:SetPoint("CENTER", 0, 0)
+		clear:SetFontString(cfs)
+		clear:SetText("Clear")
+		clear:SetScript("OnClick", clearSeenProcs)
+		clear:SetScript("OnEnter", function(self)
+			self:SetBackdropBorderColor(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText("Clear", 1, 1, 1)
+			GameTooltip:AddLine("Empties the list of seen procs.", nil, nil, nil, true)
+			GameTooltip:Show()
+		end)
+		clear:SetScript("OnLeave", function(self)
+			self:SetBackdropBorderColor(0.157, 0.192, 0.235, 1)
+			GameTooltip:Hide()
+		end)
+		local hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		hint:SetPoint("BOTTOMLEFT", 14, 13)
+		hint:SetPoint("RIGHT", clear, "LEFT", -8, 0)
+		hint:SetJustifyH("LEFT")
+		hint:SetTextColor(0.553, 0.592, 0.647)
+		hint:SetText("Copy and paste it into a bug report or send it to the author.")
+		f.edit = edit
+		seenFrame = f
+	end
+	seenFrame:Show()
+	refreshSeenProcs()
+end
+
 -- Own window instead of a page in the game's options: drag it anywhere, it stays open
 -- while you play, and every change shows at once.
 local win
 local function buildWindow()
 	local UI = _G.LibStub("BencepoUI-1.0")
-	local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")
 	win = UI:CreateWindow({
 		name = "ProcFlareOptionsFrame", title = ADDON, width = 520, height = 510,
-		subtitle = (version and not version:find("@")) and version or nil,
-		accent = { 0.31, 0.70, 1, 1 }, db = db, posKey = "optPos",
+		subtitle = (RAW_VERSION and not RAW_VERSION:find("@")) and RAW_VERSION or nil,
+		accent = ACCENT, db = db, posKey = "optPos",
 		bugUrl = "https://github.com/Bencepo/ProcFlare/issues/new/choose",
 	})
 	local function opt(key, onChange)
@@ -1158,6 +1339,8 @@ local function buildWindow()
 	doneButton:HookScript("OnClick", function() win:Refresh() end)
 	local unmute = win:Button("Unmute all", 110, function() wipe(db.muted); refreshMoveMode() end, "Alerts for every proc again.")
 	unmute:SetPoint("LEFT", move, "RIGHT", 8, 0)
+	local seen = win:Button("Seen procs", 110, showSeenProcs, "Every proc ProcFlare has seen with its spell ID, ready to copy.")
+	seen:SetPoint("LEFT", unmute, "RIGHT", 8, 0)
 	win:Text(L, -378, "Muting: click \"Move icons\", then right-click a proc. Changes apply at once; the window stays open while you play.", 488)
 
 	-- proc counter
@@ -1307,6 +1490,7 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 		end
 		db.muted = db.muted or {}
 		db.seen = db.seen or {}
+		db.procLog = db.procLog or {}
 		layout()
 		drawCounter()
 		registerSettings()
