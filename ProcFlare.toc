@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: ProcFlare
-## Notes: Lightweight proc alerts: big pulsing Clearcasting icon with sound and screen flash, small icons with countdown for weapon, trinket and talent procs.
+## Notes: Lightweight proc alerts and rebuffs: big pulsing Clearcasting icon, small proc icons with countdown, and one click to keep your class buffs up in groups and battlegrounds.
 ## Author: Bencepo
 ## Version: @project-version@
 ## X-Website: https://bencepo.github.io/procflare/
@@ -17,3 +17,4 @@ Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
 Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
 Libs\BencepoUI\BencepoUI.lua
 ProcFlare.lua
+Rebuff.lua

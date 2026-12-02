@@ -13,7 +13,7 @@
 -- new weapons and trinkets are picked up on their own.
 -- Procs you do not care about are muted in the move mode with a right-click.
 
-local ADDON = ...
+local ADDON, ns = ...
 local floor, min, max, huge = math.floor, math.min, math.max, math.huge
 local format = string.format
 local tconcat, tinsert, tremove, tsort = table.concat, table.insert, table.remove, table.sort
@@ -1273,7 +1273,7 @@ local win
 local function buildWindow()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	win = UI:CreateWindow({
-		name = "ProcFlareOptionsFrame", title = ADDON, width = 520, height = 510,
+		name = "ProcFlareOptionsFrame", title = ADDON, width = 520, height = 790,
 		subtitle = (RAW_VERSION and not RAW_VERSION:find("@")) and RAW_VERSION or nil,
 		accent = ACCENT, db = db, posKey = "optPos",
 		bugUrl = "https://github.com/Bencepo/ProcFlare/issues/new/choose",
@@ -1351,6 +1351,9 @@ local function buildWindow()
 		.. "Off: the count runs on until you reset it.", opt("counterReset"))
 	local reset = win:Button("Reset counter", 130, newFight, "Starts a new count; the current one becomes \"Last\". Also: right-click the counter.")
 	reset:SetPoint("TOPLEFT", L, -476)
+
+	-- rebuff icon (Rebuff.lua)
+	if ns.RebuffOptions then ns.RebuffOptions(win, L, R, -514) end
 end
 
 local function ensureWindow()
@@ -1421,6 +1424,13 @@ SlashCmdList.PROCFLARE = function(msg)
 		print(PREFIX .. "debug " .. (db.debug and "on" or "off"))
 	elseif msg == "move" then setMoving(not moving)
 	elseif msg == "reset" then newFight()
+	elseif msg == "rebuffdebug" then
+		if ns.RebuffDebug then ns.RebuffDebug() end
+	elseif msg == "rebuff" then
+		db.rebuff = not db.rebuff
+		if ns.RebuffRefresh then ns.RebuffRefresh() end
+		if win then win:Refresh() end
+		print(PREFIX .. "rebuff icon " .. (db.rebuff and "on" or "off"))
 	elseif msg == "counter" then db.counter = not db.counter; drawCounter(); if win then win:Refresh() end
 	else openOptions() end
 end
@@ -1493,6 +1503,7 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 		db.procLog = db.procLog or {}
 		layout()
 		drawCounter()
+		if ns.RebuffInit then ns.RebuffInit(db, PREFIX) end
 		registerSettings()
 		registerMinimap()
 		self:RegisterUnitEvent("UNIT_AURA", "player", "target")

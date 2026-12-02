@@ -13,6 +13,7 @@ globals = {
 	"SLASH_PROCFLARE2",
 	"SlashCmdList",
 	"ProcFlare_OnCompartmentClick",
+	"BINDING_HEADER_PROCFLARE",
 	-- set only on clients without SetupColorPickerAndShow (old colour picker API)
 	"ColorPickerFrame",
 }

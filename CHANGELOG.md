@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+
+- **Rebuff:** new icon that keeps your class buffs up in battlegrounds, parties and raids (solo optional). Out of combat it shows the next missing or running-out buff on you or your group; a click or its key (Key Bindings > ProcFlare, or `/click ProcFlareRebuff`) casts it on the next player in range. Hidden in combat.
+- Druid: Mark of the Wild / Gift of the Wild and Thorns. Priest: Fortitude, Divine Spirit, Shadow Protection, Inner Fire. Mage: Arcane Intellect / Brilliance, armor. Warlock: Demon Armor. Shaman, hunter and warrior: their self buffs. Each can be turned off in the window.
+- Picks the highest rank a low-level player can take, and the party version (Gift of the Wild, Prayer of Fortitude, Arcane Brilliance) when enough players of one party miss the buff.
+- Battlegrounds: Forever hides all buffs there, so ProcFlare remembers what you cast yourself (kept over /reload). A cast that does not land skips that player for a set time ("Retry after", 3 minutes by default); a death resets a player at once.
+- New settings in the window: where it is active, "Rebuff below" (minutes left), party spell threshold, icon size, retry time, and each class buff. `/pfl rebuff` turns it on or off.
+
 ## 1.1.0
 
 - Settings window: "Seen procs" button opens a copyable log of every proc seen (spell ID, name, class, count, date), with a "Clear" button.

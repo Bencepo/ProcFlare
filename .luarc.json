@@ -16,6 +16,7 @@
     "Settings",
     "SettingsPanel",
     "SlashCmdList",
+    "SPELL_FAILED_AURA_BOUNCED",
     "UISpecialFrames",
     "issecretvalue"
   ]

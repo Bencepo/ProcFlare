@@ -4,7 +4,8 @@ ProcFlare: proc alerts for WoW Forever (Lua 5.1). Author and rights holder: Benc
 
 ## Layout
 
-- `ProcFlare.lua`: everything (aura scan, alerts, sounds, proc counter, settings window, minimap button, events).
+- `ProcFlare.lua`: proc alerts (aura scan, alerts, sounds, proc counter, settings window, minimap button, events).
+- `Rebuff.lua`: rebuff icon (missing class buffs out of combat, secure button `ProcFlareRebuff`, key binding in `Bindings.xml`). Shares the addon table `ns` with ProcFlare.lua: `ns.RebuffInit`, `ns.RebuffOptions`, `ns.RebuffRefresh`, `ns.RebuffDebug` (`/pfl rebuffdebug`). In battlegrounds Forever hides every aura, range and even "is this unit me?" (secret values, also out of combat); Rebuff then goes by the player's own casts (memory in `ProcFlareDB.rebuffMemory`, keyed by name or unit token). Never test a value from the game without `issecretvalue` first.
 - `Sounds/`: ProcFlare's own sounds, `<name>_<volume>.ogg` in four volume steps (25/50/75/100). Melee and caster sound packs are Ben's unique selling point.
 - `Icons/minimap.tga`: in-game icon (addon list, minimap), 64x64 TGA from the Bencepo logo family. `media/logo.png`: logo for CurseForge, Wago and the website (not packaged).
 - `Libs/`: LibStub, CallbackHandler, LibDataBroker, LibDBIcon, BencepoUI (shared settings window; bump its LibStub minor on changes).

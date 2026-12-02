@@ -1,0 +1,865 @@
+-- ProcFlare: Rebuff
+-- Copyright (c) 2026 Bencepo. All rights reserved.
+--
+-- Keeps your class buffs up in battlegrounds, parties and raids. Out of combat it checks
+-- you and your group for missing or running-out buffs and shows one clickable icon:
+-- each click (or the key bound to it) casts the next missing buff on the next player.
+-- Forever does not let addons cast on their own, so the click stays yours.
+
+local _, ns = ...
+local huge = math.huge
+local ipairs, pairs, pcall, tonumber, tostring, wipe = ipairs, pairs, pcall, tonumber, tostring, wipe
+local format = string.format
+local GetTime = GetTime
+local issecret = issecretvalue or function() return false end
+-- Forever may hand out secret values (in battlegrounds even out of combat); those
+-- must not be tested at all. clear(v) is true only for a readable true value.
+local function clear(v) return not issecret(v) and v and true or false end
+local function readable(v) return not issecret(v) and v ~= nil end
+
+local BUTTON = "ProcFlareRebuff"
+BINDING_HEADER_PROCFLARE = "ProcFlare"
+_G["BINDING_NAME_CLICK " .. BUTTON .. ":LeftButton"] = "Rebuff: cast the next missing buff"
+
+local _, CLASS = UnitClass("player")
+
+-- Buffs per class. id: the spell; alts: other spells whose buff counts too and that are
+-- cast when the first one is not known; group: the party version;
+-- scope "group" checks everyone, "self" only you; manaOnly: skip warriors and rogues;
+-- on: on by default.
+local BUFFS = {
+	DRUID = {
+		{ id = 1126, group = 21849, scope = "group", on = true, dur = 1800, gdur = 3600 }, -- Mark / Gift of the Wild
+		{ id = 467, scope = "self", on = true, dur = 600 },                                -- Thorns
+	},
+	PRIEST = {
+		{ id = 1243, group = 21562, scope = "group", on = true, dur = 1800, gdur = 3600 }, -- Power Word / Prayer of Fortitude
+		{ id = 14752, group = 27681, scope = "group", manaOnly = true, on = true, dur = 1800, gdur = 3600 }, -- Divine Spirit
+		{ id = 976, group = 27683, scope = "group", on = false, dur = 600, gdur = 1200 },  -- Shadow Protection
+		{ id = 588, scope = "self", on = true, dur = 600 },                                -- Inner Fire
+	},
+	MAGE = {
+		{ id = 1459, group = 23028, scope = "group", manaOnly = true, on = true, dur = 1800, gdur = 3600 }, -- Arcane Intellect / Brilliance
+		{ id = 7302, alts = { 168, 6117 }, scope = "self", on = true },             -- Ice / Frost / Mage Armor
+	},
+	WARLOCK = {
+		{ id = 706, alts = { 687 }, scope = "self", on = true },                    -- Demon Armor / Demon Skin
+	},
+	SHAMAN = {
+		{ id = 324, scope = "self", on = false, dur = 600 },                        -- Lightning Shield
+	},
+	HUNTER = {
+		{ id = 19506, scope = "self", on = true },                                  -- Trueshot Aura
+	},
+	WARRIOR = {
+		{ id = 6673, scope = "self", on = false, dur = 120 },                       -- Battle Shout
+	},
+}
+local NO_MANA = { WARRIOR = true, ROGUE = true }
+
+-- Ranks with the level they are learned at. A buff only lands on a target of at least
+-- that level minus 10, so lower players get a lower rank.
+local RANKS = {
+	[1126] = { { 1126, 1 }, { 5232, 10 }, { 6756, 20 }, { 5234, 30 }, { 8907, 40 }, { 9884, 50 }, { 9885, 60 } }, -- Mark of the Wild
+	[21849] = { { 21849, 50 }, { 21850, 60 } },                                                       -- Gift of the Wild
+	[467] = { { 467, 6 }, { 782, 14 }, { 1075, 24 }, { 8914, 34 }, { 9756, 44 }, { 9910, 54 } },        -- Thorns
+	[1243] = { { 1243, 1 }, { 1244, 12 }, { 1245, 24 }, { 2791, 36 }, { 10937, 48 }, { 10938, 60 } },   -- Power Word: Fortitude
+	[21562] = { { 21562, 48 }, { 21564, 60 } },                                                       -- Prayer of Fortitude
+	[14752] = { { 14752, 30 }, { 14818, 40 }, { 14819, 50 }, { 27841, 60 } },                           -- Divine Spirit
+	[27681] = { { 27681, 60 } },                                                                      -- Prayer of Spirit
+	[976] = { { 976, 30 }, { 10957, 42 }, { 10958, 56 } },                                             -- Shadow Protection
+	[27683] = { { 27683, 56 } },                                                                      -- Prayer of Shadow Protection
+	[1459] = { { 1459, 1 }, { 1460, 14 }, { 1461, 28 }, { 10156, 42 }, { 10157, 56 } },                -- Arcane Intellect
+	[23028] = { { 23028, 56 } },                                                                      -- Arcane Brilliance
+}
+
+-- Forever still has the classic spell book calls; they know every rank by id.
+local function known(id)
+	---@diagnostic disable-next-line: deprecated
+	if IsPlayerSpell and IsPlayerSpell(id) then return true end
+	---@diagnostic disable-next-line: deprecated
+	if IsSpellKnown and IsSpellKnown(id, false) then return true end
+	return false
+end
+
+-- Highest known rank the unit can take; the spell name when ranks are not listed;
+-- nil when even the lowest rank is too high for the unit.
+local function rankFor(baseId, name, unit)
+	local ranks = RANKS[baseId]
+	if not ranks then return name end
+	local lvl = UnitLevel(unit)
+	if not lvl or issecret(lvl) or lvl <= 0 then lvl = 999 end
+	local anyKnown = false
+	for i = #ranks, 1, -1 do
+		local id, need = ranks[i][1], ranks[i][2]
+		if known(id) then
+			anyKnown = true
+			if lvl >= need - 10 then return id end
+		end
+	end
+	if not anyKnown then return name end -- rank ids differ in Forever: fall back to the name
+	return nil
+end
+
+local DEFAULTS = {
+	rebuff = true,        -- the rebuff icon
+	rebuffBG = true,      -- in battlegrounds
+	rebuffParty = true,   -- in a party
+	rebuffRaid = true,    -- in a raid
+	rebuffSolo = false,   -- alone (only your own buffs)
+	rebuffMinutes = 2,    -- a buff with less time left counts as missing
+	rebuffGroup = true,   -- use the party version (Gift of the Wild ...) when enough are missing
+	rebuffGroupMin = 3,   -- that many in one party
+	rebuffScale = 100,    -- icon size in percent
+	rebuffRetry = 3,      -- minutes a player is skipped after a buff did not land
+}
+
+local db, PREFIX
+local function spellName(id) return C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id) end
+local function spellIcon(id) return C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id) end
+
+-- Known in any rank: the spell book answers by name.
+local function knows(id)
+	local name = spellName(id)
+	if not name then return nil end
+	if known(id) then return name end
+	if C_Spell and C_Spell.GetSpellInfo then
+		local ok, info = pcall(C_Spell.GetSpellInfo, name)
+		if ok and info then return name end
+	end
+	return nil
+end
+
+local function usableSpell(name)
+	if not (C_Spell and C_Spell.IsSpellUsable) then return true end
+	local ok, usable = pcall(C_Spell.IsSpellUsable, name)
+	if not ok or issecret(usable) then return true end
+	return usable and true or false
+end
+
+---------------------------------------------------------------- the class's buffs
+local entries = {} -- { def, cast, icon, names = { [aura name] = true }, groupCast }
+local function buildEntries()
+	wipe(entries)
+	for _, def in ipairs(BUFFS[CLASS] or {}) do
+		local names, cast, icon = {}, nil, nil
+		local ids = { def.id }
+		for _, a in ipairs(def.alts or {}) do ids[#ids + 1] = a end
+		for _, id in ipairs(ids) do
+			local n = spellName(id)
+			if n then
+				names[n] = true
+				if not cast and knows(id) then cast, icon = n, spellIcon(id) end
+			end
+		end
+		if cast then
+			local groupCast = def.group and knows(def.group) or nil
+			if def.group then
+				local gn = spellName(def.group)
+				if gn then names[gn] = true end
+			end
+			local all = {}
+			for _, id in ipairs(ids) do all[#all + 1] = id end
+			for _, base in ipairs({ def.id, def.group }) do
+				for _, r in ipairs(RANKS[base] or {}) do all[#all + 1] = r[1] end
+			end
+			if def.group then all[#all + 1] = def.group end
+			-- the ids the spell book has right now (Forever may use its own ids)
+			for _, n in ipairs({ cast, groupCast }) do
+				local ok, info = pcall(C_Spell.GetSpellInfo, n)
+				if ok and info and info.spellID and not issecret(info.spellID) then all[#all + 1] = info.spellID end
+			end
+			entries[#entries + 1] = { def = def, cast = cast, icon = icon, names = names, ids = all, groupCast = groupCast,
+				groupIcon = groupCast and spellIcon(def.group) }
+		end
+	end
+end
+
+local function enabled(e)
+	local v = db.rebuffOn[e.def.id]
+	if v == nil then v = e.def.on end
+	return v
+end
+
+---------------------------------------------------------------- reading buffs
+-- Same rule as the proc scan: never touch hidden data.
+local function readAura(unit, index)
+	if C_Secrets and C_Secrets.ShouldUnitAuraIndexBeSecret then
+		local ok, hidden = pcall(C_Secrets.ShouldUnitAuraIndexBeSecret, unit, index, "HELPFUL")
+		if ok and hidden == true then return false end
+	end
+	local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, index, "HELPFUL")
+	if not ok then return false end
+	if not a then return nil end
+	if issecret(a.name) or issecret(a.expirationTime) then return false end
+	return a
+end
+
+-- Battlegrounds: Forever hides every buff from addons there, even out of combat.
+-- Then the only thing known is what you cast yourself: name -> { [entry index] = ends at }.
+-- Buffs from other players cannot be seen there.
+local memory = {}
+local function retrySeconds() return (db and db.rebuffRetry or 3) * 60 end
+local pending -- the button's last cast, watched for not landing: { target, k, at }
+local lastButton -- the button's last cast, for "who got it": { key, spell, at }
+local function shortName(n)
+	if not n or issecret(n) or n == "" then return nil end
+	return (n:match("^([^%-]+)")) or n
+end
+local function unitShort(unit)
+	local ok, n = pcall(UnitName, unit)
+	if not ok then return nil end
+	return shortName(n)
+end
+-- Key for the memory: the name, or the unit token when the name is hidden.
+local function keyOf(unit) return unitShort(unit) or unit end
+
+local found = {}   -- entry index -> seconds left
+local unknown = {} -- entry index -> true when the game would not tell
+
+-- Asks for one buff directly, by spell id (you) or by name (anyone). Forever may hide
+-- the buff list in battlegrounds; these lookups can still answer.
+local function lookupAura(unit, e)
+	if (unit == "player") and C_UnitAuras.GetPlayerAuraBySpellID then
+		for _, id in ipairs(e.ids) do
+			local a = C_UnitAuras.GetPlayerAuraBySpellID(id)
+			if a ~= nil then return a end
+		end
+	end
+	if C_UnitAuras.GetAuraDataBySpellName then
+		for n in pairs(e.names) do
+			local a = C_UnitAuras.GetAuraDataBySpellName(unit, n, "HELPFUL")
+			if a ~= nil then return a end
+		end
+		return nil
+	end
+	error("no lookup")
+end
+
+local function leftOf(a, now)
+	local exp = a.expirationTime
+	if exp == nil or issecret(exp) then return huge end
+	if exp == 0 then return huge end
+	return exp - now
+end
+
+-- Fills found and unknown for one unit. Returns true when the buff list was hidden.
+local function scanUnit(unit, now)
+	wipe(found)
+	wipe(unknown)
+	local hidden = false
+	for i = 1, 40 do
+		local a = readAura(unit, i)
+		if a == nil then break end
+		if a == false then
+			hidden = true
+		elseif a then
+			for k, e in ipairs(entries) do
+				if a.name and e.names[a.name] then
+					local exp = a.expirationTime
+					local left = (not exp or exp == 0) and huge or (exp - now)
+					if not found[k] or left > found[k] then found[k] = left end
+				end
+			end
+		end
+	end
+	if hidden then
+		local mem = memory[keyOf(unit)]
+		for k, e in ipairs(entries) do
+			if not found[k] then
+				local ok, a = pcall(lookupAura, unit, e)
+				if ok and a then
+					local ok2, left = pcall(leftOf, a, now)
+					found[k] = ok2 and left or huge
+				elseif mem and mem[k] and mem[k] > now then
+					found[k] = mem[k] - now
+				end
+			end
+		end
+	end
+	return hidden
+end
+
+local function inRange(spell, unit)
+	if (unit == "player") then return true end
+	if C_Spell and C_Spell.IsSpellInRange then
+		local ok, r = pcall(C_Spell.IsSpellInRange, spell, unit)
+		if ok and not issecret(r) and r ~= nil then return r and true or false end
+	end
+	local ok, r, checked = pcall(UnitInRange, unit)
+	if ok and clear(checked) and not issecret(r) then return r and true or false end
+	return true -- unknown: try it; a cast that does not land skips the player for a while
+end
+
+local function canBuffRaw(unit)
+	if not clear(UnitExists(unit)) then return false end
+	local v = UnitIsConnected(unit)
+	if readable(v) and not v then return false end
+	v = UnitIsDeadOrGhost(unit)
+	if readable(v) and v then return false end
+	v = UnitCanAssist("player", unit)
+	if readable(v) and not v then return false end
+	v = UnitIsVisible(unit)
+	if readable(v) and not v then return false end
+	return true
+end
+
+local function canBuff(unit)
+	local ok, r = pcall(canBuffRaw, unit)
+	return ok and r
+end
+
+-- Your own raid index. In battlegrounds "is this unit me?" is hidden, so you are
+-- always checked as "player" and your raid entry is left out.
+local function ownRaidIndex()
+	local ok, i = pcall(UnitInRaid, "player")
+	if ok and readable(i) then return i end
+	return nil
+end
+
+local function subgroupOf(unit)
+	if unit == "player" and IsInRaid() then
+		local own = ownRaidIndex()
+		if own then unit = "raid" .. own else return 1 end
+	end
+	local i = unit:match("^raid(%d+)$")
+	if i then
+		local _, _, sub = GetRaidRosterInfo(tonumber(i) or 0)
+		if issecret(sub) or not sub then return 1 end
+		return sub
+	end
+	return 1
+end
+
+---------------------------------------------------------------- what to cast next
+local units = {}
+local function buildUnits()
+	wipe(units)
+	if IsInRaid() then
+		units[1] = "player"
+		local own = ownRaidIndex()
+		local me = unitShort("player")
+		for i = 1, GetNumGroupMembers() do
+			local u = "raid" .. i
+			if i ~= own and not (me and unitShort(u) == me) then units[#units + 1] = u end
+		end
+	else
+		units[1] = "player"
+		if IsInGroup() then
+			for i = 1, GetNumSubgroupMembers() do units[#units + 1] = "party" .. i end
+		end
+	end
+end
+
+local function active()
+	if not db or not db.rebuff or #entries == 0 then return false end
+	local _, itype = IsInInstance()
+	if itype == "pvp" or itype == "arena" then return db.rebuffBG end
+	if IsInRaid() then return db.rebuffRaid end
+	if IsInGroup() then return db.rebuffParty end
+	return db.rebuffSolo
+end
+
+local missing = {}   -- entry index -> units missing it
+local subCount = {}
+local result = {}    -- spell, unit, icon, entry, total, inRange
+
+local function evaluate()
+	result.spell, result.unit, result.icon, result.entry, result.total = nil, nil, nil, nil, 0
+	if not active() then return result end
+	local now = GetTime()
+	local limit = (db.rebuffMinutes or 2) * 60
+	buildUnits()
+	for k in ipairs(entries) do
+		missing[k] = missing[k] or {}
+		wipe(missing[k])
+	end
+	for _, unit in ipairs(units) do
+		if clear(UnitIsDeadOrGhost(unit)) then memory[keyOf(unit)] = nil end
+		if canBuff(unit) then
+			scanUnit(unit, now)
+			local isPlayer = (unit == "player")
+			local _, rawClass = UnitClass(unit)
+			local uclass = (not issecret(rawClass)) and rawClass or nil
+			for k, e in ipairs(entries) do
+				if enabled(e) and (isPlayer or e.def.scope == "group")
+					and not (e.def.manaOnly and NO_MANA[uclass]) then
+					local left = found[k]
+					if (left == nil and not unknown[k]) or (left and left < limit) then
+						local list = missing[k]
+						list[#list + 1] = unit
+					end
+				end
+			end
+		end
+	end
+
+	local fallback
+	for k, e in ipairs(entries) do
+		local list = missing[k]
+		if #list > 0 then
+			result.total = result.total + #list
+			if not result.spell then
+				-- party version when enough of one party miss it
+				if e.groupCast and db.rebuffGroup and usableSpell(e.groupCast) then
+					wipe(subCount)
+					local best, bestN = nil, 0
+					for _, u in ipairs(list) do
+						if rankFor(e.def.group, e.groupCast, u) then
+							local g = subgroupOf(u)
+							subCount[g] = (subCount[g] or 0) + 1
+							if subCount[g] > bestN then best, bestN = g, subCount[g] end
+						end
+					end
+					if bestN >= (db.rebuffGroupMin or 3) then
+						for _, u in ipairs(list) do
+							local spell = subgroupOf(u) == best and rankFor(e.def.group, e.groupCast, u)
+							if spell and inRange(spell, u) then
+								result.spell, result.unit, result.icon, result.entry = spell, u, e.groupIcon or e.icon, e
+								break
+							end
+						end
+					end
+				end
+				if not result.spell then
+					for _, u in ipairs(list) do
+						local spell = (e.cast == spellName(e.def.id)) and rankFor(e.def.id, e.cast, u) or e.cast
+						if spell and inRange(spell, u) then
+							result.spell, result.unit, result.icon, result.entry = spell, u, e.icon, e
+							break
+						end
+					end
+				end
+				fallback = fallback or e
+			end
+		end
+	end
+	if not result.spell and fallback then result.icon, result.entry = fallback.icon, fallback end
+	return result
+end
+
+---------------------------------------------------------------- the icon
+local btn = CreateFrame("Button", BUTTON, UIParent, "SecureActionButtonTemplate")
+btn:SetSize(40, 40)
+btn:SetFrameStrata("MEDIUM")
+btn:SetClampedToScreen(true)
+btn:SetMovable(true)
+btn:RegisterForClicks("AnyUp", "AnyDown")
+btn:RegisterForDrag("LeftButton")
+btn:Hide()
+
+local icon = btn:CreateTexture(nil, "ARTWORK")
+icon:SetAllPoints()
+icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+local border = btn:CreateTexture(nil, "BACKGROUND")
+border:SetPoint("TOPLEFT", -2, 2)
+border:SetPoint("BOTTOMRIGHT", 2, -2)
+border:SetColorTexture(0.31, 0.70, 1, 1)
+local count = btn:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+count:SetPoint("BOTTOMRIGHT", -2, 2)
+local who = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+who:SetPoint("TOP", btn, "BOTTOM", 0, -3)
+
+local pulse = btn:CreateAnimationGroup()
+pulse:SetLooping("BOUNCE")
+local fade = pulse:CreateAnimation("Alpha")
+fade:SetFromAlpha(1)
+fade:SetToAlpha(0.55)
+fade:SetDuration(0.8)
+
+local function applyLayout()
+	if not db or InCombatLockdown() then return end
+	btn:SetScale((db.rebuffScale or 100) / 100)
+	btn:ClearAllPoints()
+	local p = db.rebuffPos
+	if p then btn:SetPoint(p[1], UIParent, p[1], p[2], p[3]) else btn:SetPoint("CENTER", UIParent, "CENTER", 0, -180) end
+end
+
+local function short(unit)
+	local n = UnitName(unit)
+	if not n or issecret(n) then return "" end
+	if (unit == "player") then return "you" end
+	return n
+end
+
+local function draw()
+	if InCombatLockdown() then return end
+	local r = evaluate()
+	if r.total == 0 or not r.entry then
+		pulse:Stop()
+		btn:Hide()
+		return
+	end
+	icon:SetTexture(r.icon)
+	icon:SetDesaturated(not r.spell)
+	border:SetShown(r.spell and true or false)
+	count:SetText(r.total > 1 and tostring(r.total) or "")
+	who:SetText(r.spell and short(r.unit) or "out of range")
+	if not btn:IsShown() then
+		btn:Show()
+		pulse:Play()
+	end
+end
+
+-- Attributes are set right before each click, so the click always hits the current
+-- next buff. Out of combat only: the game locks secure buttons in combat.
+btn:SetScript("PreClick", function(self)
+	if InCombatLockdown() then return end
+	-- key down and key up of one press hit the same target: the second half keeps it,
+	-- so a buff is never watched twice or marked as failed by mistake
+	if lastButton and GetTime() - lastButton.at < 0.5 then return end
+	self:SetAttribute("type", nil)
+	if IsShiftKeyDown() then return end
+	local r = evaluate()
+	if r.spell then
+		lastButton = { key = keyOf(r.unit), spell = r.spell, at = GetTime() }
+		self:SetAttribute("type", "spell")
+		self:SetAttribute("spell", r.spell)
+		self:SetAttribute("unit", r.unit)
+		-- watch whether it lands; not while the global cooldown or a lack of mana stops it anyway
+		local gcd = false
+		if C_Spell and C_Spell.GetSpellCooldown then
+			local ok, cd = pcall(C_Spell.GetSpellCooldown, 61304)
+			if ok and cd and not issecret(cd.duration) and cd.duration and cd.duration > 0 then gcd = true end
+		end
+		local k
+		for i, e in ipairs(entries) do if e == r.entry then k = i end end
+		if not gcd and k and usableSpell(r.spell) and not (UnitCastingInfo and clear(UnitCastingInfo("player"))) then
+			pending = { target = keyOf(r.unit), k = k, at = GetTime() }
+		end
+	end
+end)
+btn:SetScript("PostClick", function()
+	local p = pending
+	C_Timer.After(1.5, function()
+		-- no success for the button's cast: the buff did not land, skip that player for now
+		if p and pending == p and p.target then
+			pending = nil
+			memory[p.target] = memory[p.target] or {}
+			memory[p.target][p.k] = GetTime() + retrySeconds()
+		end
+		draw()
+	end)
+	C_Timer.After(0.3, draw)
+end)
+
+btn:SetScript("OnDragStart", function(self)
+	if IsShiftKeyDown() and not InCombatLockdown() then self:StartMoving() end
+end)
+btn:SetScript("OnDragStop", function(self)
+	self:StopMovingOrSizing()
+	local x, y = self:GetCenter()
+	local ux, uy = UIParent:GetCenter()
+	local s = self:GetScale()
+	db.rebuffPos = { "CENTER", x * s - ux, y * s - uy }
+	applyLayout()
+end)
+
+btn:SetScript("OnEnter", function(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:AddLine("ProcFlare Rebuff")
+	local r = evaluate()
+	if r.spell then
+		local label = tostring(r.spell)
+		if type(r.spell) == "number" then
+			label = spellName(r.spell) or label
+			local sub = C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(r.spell)
+			if sub and sub ~= "" and not issecret(sub) then label = label .. " (" .. sub .. ")" end
+		end
+		GameTooltip:AddLine("Next: " .. label .. " on " .. short(r.unit), 1, 1, 1)
+	end
+	for k, e in ipairs(entries) do
+		local n = missing[k] and #missing[k] or 0
+		if n > 0 then GameTooltip:AddDoubleLine(e.cast, n .. " missing", 0.8, 0.8, 0.8, 1, 0.5, 0.3) end
+	end
+	GameTooltip:AddLine("Click or key: cast. Shift-drag: move.", 0.55, 0.59, 0.65)
+	GameTooltip:Show()
+end)
+btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+---------------------------------------------------------------- updates
+local queued = false
+local function queue()
+	if queued then return end
+	queued = true
+	C_Timer.After(0.2, function()
+		queued = false
+		draw()
+	end)
+end
+
+-- Dead players lose their buffs: forget what was cast on them. Runs in combat too.
+local function sweepDead()
+	if not next(memory) then return end
+	buildUnits()
+	for _, u in ipairs(units) do
+		local ok, dead = pcall(UnitIsDeadOrGhost, u)
+		if ok and not issecret(dead) and dead then memory[keyOf(u)] = nil end
+	end
+end
+
+local ticker
+local function startTicker()
+	if ticker then return end
+	ticker = C_Timer.NewTicker(1, function()
+		pcall(sweepDead)
+		if InCombatLockdown() then return end
+		if active() or btn:IsShown() then draw() end
+	end)
+end
+
+-- Your own buff casts, to know who has what while buffs are hidden.
+local sent = {} -- cast GUID -> target name
+local lastSent = { at = 0 } -- the latest cast: target, spell, time
+-- A buff that did not land (e.g. "a more powerful spell is already active": the target
+-- has it from someone else) skips that player for a few minutes; time left is unknown.
+
+local function remember(targetName, spellID, forceDur)
+	local name = type(spellID) == "string" and spellID or spellName(spellID)
+	if not name then return end
+	local now = GetTime()
+	for k, e in ipairs(entries) do
+		local gName = e.def.group and spellName(e.def.group)
+		local isGroup = gName and name == gName
+		if isGroup or e.names[name] then
+			local dur = forceDur or (isGroup and (e.def.gdur or e.def.dur) or e.def.dur or 1800)
+			local target = targetName or keyOf("player")
+			if e.def.scope == "self" then target = keyOf("player") end
+			if not target then return end
+			local list = { target }
+			if isGroup then
+				-- the party version reaches the target's whole party
+				buildUnits()
+				local tg
+				for _, u in ipairs(units) do if keyOf(u) == target then tg = subgroupOf(u) end end
+				if tg then
+					for _, u in ipairs(units) do
+						if subgroupOf(u) == tg then list[#list + 1] = keyOf(u) end
+					end
+				end
+			end
+			for _, n in ipairs(list) do
+				memory[n] = memory[n] or {}
+				memory[n][k] = now + dur
+			end
+			return
+		end
+	end
+end
+
+local events = CreateFrame("Frame")
+events:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
+	if event == "UNIT_SPELLCAST_SENT" then
+		-- unit, target name, cast GUID, spell id
+		if unit == "player" and a3 and not issecret(a3) then
+			sent[a3] = shortName(a2) or false
+			if a4 and not issecret(a4) then
+				lastSent.target, lastSent.spell, lastSent.at = shortName(a2), a4, GetTime()
+			end
+		end
+		return
+	elseif event == "UI_ERROR_MESSAGE" then
+		-- errorType, message
+		local msg = a2
+		if msg and not issecret(msg) and SPELL_FAILED_AURA_BOUNCED and msg == SPELL_FAILED_AURA_BOUNCED
+			and lastSent.spell and GetTime() - lastSent.at < 2 then
+			remember(lastSent.target, lastSent.spell, retrySeconds())
+			lastSent.spell = nil
+			queue()
+		end
+		return
+	elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+		-- unit, cast GUID, spell id
+		if unit ~= "player" then return end
+		local spell = readable(a3) and a3 or nil
+		local target
+		if readable(a2) then
+			target = sent[a2] or nil
+			sent[a2] = nil
+		end
+		-- a cast from the button: its target is known even when the game hides names
+		if lastButton and GetTime() - lastButton.at < 3 then
+			target = lastButton.key
+			spell = spell or lastButton.spell
+			lastButton = nil
+		elseif not spell and lastSent.spell and GetTime() - lastSent.at < 3 then
+			-- cast by hand while the game hides the spell id here: take it from the start of the cast
+			spell, target = lastSent.spell, target or lastSent.target
+		end
+		pending = nil
+		if spell then remember(target, spell) end
+		queue()
+		return
+	elseif event == "PLAYER_DEAD" or event == "PLAYER_UNGHOST" or event == "PLAYER_ALIVE" then
+		memory[keyOf("player")] = nil
+		queue()
+		return
+	elseif event == "PLAYER_REGEN_DISABLED" then
+		-- fires right before the lock, so the icon can still be hidden
+		if not InCombatLockdown() then
+			pulse:Stop()
+			btn:Hide()
+		end
+	elseif event == "PLAYER_ENTERING_WORLD" then
+		-- unit = isInitialLogin, a2 = isReloadingUi: a reload keeps what is known
+		if not a2 then wipe(memory) end -- new battleground or zone: nothing known
+		buildEntries()
+		queue()
+	elseif event == "SPELLS_CHANGED" then
+		buildEntries()
+		queue()
+	else
+		queue()
+	end
+end)
+
+function ns.RebuffInit(saved, prefix)
+	db, PREFIX = saved, prefix
+	for k, v in pairs(DEFAULTS) do
+		if db[k] == nil then db[k] = v end
+	end
+	db.rebuffOn = db.rebuffOn or {}
+	-- what you cast survives /reload (GetTime keeps running); old entries are dropped
+	db.rebuffMemory = db.rebuffMemory or {}
+	memory = db.rebuffMemory
+	local now = GetTime()
+	for n, m in pairs(memory) do
+		for k, t in pairs(m) do if t <= now then m[k] = nil end end
+		if not next(m) then memory[n] = nil end
+	end
+	buildEntries()
+	applyLayout()
+	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "GROUP_ROSTER_UPDATE", "ZONE_CHANGED_NEW_AREA",
+		"PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "UNIT_AURA", "LEARNED_SPELL_IN_TAB",
+		"PLAYER_DEAD", "PLAYER_UNGHOST", "PLAYER_ALIVE" }) do
+		pcall(events.RegisterEvent, events, e)
+	end
+	pcall(events.RegisterUnitEvent, events, "UNIT_SPELLCAST_SENT", "player")
+	pcall(events.RegisterEvent, events, "UI_ERROR_MESSAGE")
+	pcall(events.RegisterUnitEvent, events, "UNIT_SPELLCAST_SUCCEEDED", "player")
+	startTicker()
+end
+
+function ns.RebuffDebug()
+	local p = PREFIX or "ProcFlare: "
+	local _, itype = IsInInstance()
+	print(p .. format("rebuff=%s active=%s instance=%s raid=%s group=%s combat=%s buffs=%d",
+		tostring(db.rebuff), tostring(active()), tostring(itype), tostring(IsInRaid()), tostring(IsInGroup()),
+		tostring(InCombatLockdown()), #entries))
+	for _, e in ipairs(entries) do
+		print(p .. format("  %s: on=%s group=%s", tostring(e.cast), tostring(enabled(e)), tostring(e.groupCast)))
+	end
+	local now = GetTime()
+	local hiddenUnits, okUnits = 0, 0
+	buildUnits()
+	for _, unit in ipairs(units) do
+		if canBuff(unit) then
+			okUnits = okUnits + 1
+			local hidden = scanUnit(unit, now)
+			if hidden then hiddenUnits = hiddenUnits + 1 end
+			if (unit == "player") then
+				for k, e in ipairs(entries) do
+					print(p .. format("  you, %s: hidden=%s left=%s unknown=%s", tostring(e.cast), tostring(hidden),
+						found[k] and (found[k] == huge and "no end" or format("%.0fs", found[k])) or "missing",
+						tostring(unknown[k] or false)))
+				end
+			end
+		end
+	end
+	print(p .. format("  units=%d buffable=%d hidden lists=%d", #units, okUnits, hiddenUnits))
+	-- your own buff list, raw
+	for i = 1, 40 do
+		local secretIdx = "?"
+		if C_Secrets and C_Secrets.ShouldUnitAuraIndexBeSecret then
+			local ok, h = pcall(C_Secrets.ShouldUnitAuraIndexBeSecret, "player", i, "HELPFUL")
+			secretIdx = ok and tostring(h) or "err"
+		end
+		local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+		if not ok then print(p .. format("  #%d secret=%s read error", i, secretIdx)); break end
+		if a == nil then print(p .. format("  #%d end of list", i)); break end
+		local name = issecret(a.name) and "<hidden>" or tostring(a.name)
+		local id = issecret(a.spellId) and "<hidden>" or tostring(a.spellId)
+		local exp = issecret(a.expirationTime) and "<hidden>" or tostring(a.expirationTime)
+		print(p .. format("  #%d secret=%s %s id=%s exp=%s", i, secretIdx, name, id, exp))
+	end
+	-- direct lookups per buff
+	for _, e in ipairs(entries) do
+		local hits = {}
+		for _, id in ipairs(e.ids) do
+			local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+			if not ok then hits[#hits + 1] = id .. ":err" elseif a ~= nil then hits[#hits + 1] = id .. ":YES" end
+		end
+		local byName = "n/a"
+		if C_UnitAuras.GetAuraDataBySpellName then
+			for n in pairs(e.names) do
+				local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", n, "HELPFUL")
+				byName = (byName == "n/a" and "" or byName .. ", ") .. n .. "=" .. (not ok and "err" or (a ~= nil and "YES" or "no"))
+			end
+		end
+		local idList = {}
+		for _, id in ipairs(e.ids) do idList[#idList + 1] = tostring(id) end
+		print(p .. format("  %s ids=%s byId=%s byName=%s", tostring(e.cast), table.concat(idList, ","),
+			#hits > 0 and table.concat(hits, ",") or "none", byName))
+	end
+	local r = evaluate()
+	print(p .. format("  next=%s on %s, missing total=%d", tostring(r.spell), tostring(r.unit), r.total or 0))
+end
+
+function ns.RebuffRefresh()
+	applyLayout()
+	queue()
+end
+
+---------------------------------------------------------------- options
+function ns.RebuffOptions(win, L, R, y)
+	local function opt(key)
+		return function() return db[key] end, function(v) db[key] = v; ns.RebuffRefresh() end
+	end
+	win:Header(L, y, "Rebuff (out of combat)")
+	win:Check(L, y - 24, "Rebuff icon", "One icon for your missing class buffs on you and your group. "
+		.. "Click it or press its key: casts the next missing buff on the next player. Hidden in combat.", opt("rebuff"))
+	win:Check(R, y - 24, "Use party spells", "Casts the party version (Gift of the Wild, Prayer of Fortitude, "
+		.. "Arcane Brilliance) when enough of one party miss the buff and you have the reagent.", opt("rebuffGroup"))
+	win:Check(L, y - 48, "In battlegrounds", "Active in battlegrounds.", opt("rebuffBG"))
+	win:Check(R, y - 48, "In raids", "Active in raids.", opt("rebuffRaid"))
+	win:Check(L, y - 72, "In parties", "Active in a party.", opt("rebuffParty"))
+	win:Check(R, y - 72, "Solo", "Active when you are alone: only your own buffs.", opt("rebuffSolo"))
+	win:Slider(L, y - 104, "Rebuff below", 0, 10, 1, function() return db.rebuffMinutes end,
+		function(v) db.rebuffMinutes = v; ns.RebuffRefresh() end,
+		"A buff with less time left counts as missing.", 170, function(v) return v .. " min" end)
+	win:Slider(R, y - 104, "Party spell from", 2, 5, 1, function() return db.rebuffGroupMin end,
+		function(v) db.rebuffGroupMin = v; ns.RebuffRefresh() end,
+		"How many players of one party must miss the buff before the party version is cast.", 170,
+		function(v) return v .. " missing" end)
+	win:Slider(L, y - 144, "Icon size", 50, 200, 10, function() return db.rebuffScale end,
+		function(v) db.rebuffScale = v; ns.RebuffRefresh() end, "Size of the rebuff icon in percent.", 170,
+		function(v) return v .. " %" end)
+	win:Slider(R, y - 144, "Retry after", 1, 10, 1, function() return db.rebuffRetry end,
+		function(v) db.rebuffRetry = v; ns.RebuffRefresh() end,
+		"A buff that did not land (e.g. a stronger one from another player is up) skips that player for this long. "
+		.. "Deaths reset it at once.", 170, function(v) return v .. " min" end)
+
+	-- the class's buffs, two per row
+	local defs = BUFFS[CLASS] or {}
+	local row = y - 184
+	for i, def in ipairs(defs) do
+		local x = (i % 2 == 1) and L or R
+		local name = spellName(def.id) or ("Spell " .. def.id)
+		local scope = def.scope == "group" and "you and your group" or "only you"
+		win:Check(x, row, name, "Check " .. name .. " (" .. scope .. ").",
+			function()
+				local v = db.rebuffOn[def.id]
+				if v == nil then v = def.on end
+				return v
+			end,
+			function(v) db.rebuffOn[def.id] = v; ns.RebuffRefresh() end)
+		if i % 2 == 0 then row = row - 24 end
+	end
+	if #defs % 2 == 1 then row = row - 24 end
+	if #defs == 0 then
+		win:Text(L, row, "Your class has no buffs to keep up.", 488)
+		row = row - 24
+	end
+	win:Text(L, row - 6, "Key: Key Bindings > ProcFlare. Macro: /click " .. BUTTON .. ". Shift-drag the icon to move it.", 488)
+	return row - 30
+end

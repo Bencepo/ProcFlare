@@ -12,16 +12,20 @@
 - **Procs on your target.** Debuffs from your weapon or talents, such as Icy Chill.
 - **Own sound packs.** Melee and caster, with volume and sound channel.
 - **Proc counter.** Optional: how often each proc fired in this fight and the last one.
+- **Rebuff.** Out of combat, one icon shows your missing class buffs on you and your group (Mark of the Wild, Thorns, Fortitude, Arcane Intellect ...). Each click or key press casts the next one on the next player, with the right rank for low-level players and the party version when enough are missing. In battlegrounds, parties and raids; solo is optional.
 
 ## How to use
 
 - `/pfl` or the minimap button opens the window. Drag it anywhere, changes apply live.
 - Move mode (shift-click the button): drag the alerts, right-click a proc to mute it.
+- Rebuff key: Key Bindings > ProcFlare, or a macro with `/click ProcFlareRebuff`. Shift-drag the rebuff icon to move it.
 
 ## Good to know
 
 - Procs that only deal damage (Fiery Weapon) or grant an extra attack (Hand of Justice, Windfury) cannot be shown: Forever keeps the combat log from addons.
 - In restricted content (some boss fights, battlegrounds) Forever hides buff data. ProcFlare still tries Clearcasting there.
+- Rebuff in battlegrounds: Forever hides every buff there, so ProcFlare goes by what you cast yourself. Buffs from other players cannot be seen; a cast that does not land (a stronger buff is up) skips that player for a few minutes. Deaths reset a player at once.
+- Forever does not let addons cast on their own: the rebuff click is always yours.
 
 ## Feedback and bug reports
 
