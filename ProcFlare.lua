@@ -762,7 +762,7 @@ scanReactive = function(now)
 	local changed = false
 	for i = 1, #reactives do
 		local r = reactives[i]
-		local open = db.procs and db.reactive and reactiveOpen(r)
+		local open = db.reactive and reactiveOpen(r)
 		-- only a change counts: a client that always reports "usable" never alerts
 		if not open then r.closedSeen = true end
 		local idx
@@ -1297,7 +1297,7 @@ local function buildWindow()
 		opt("targetProcs", function() pcall(scan, false, true, false) end))
 	win:Check(L, -168, "Only my own procs", "Ignore short buffs other players put on you.", opt("onlyMine"))
 	win:Check(L, -192, "Reactive abilities", "Overpower and Revenge (warrior), Riposte (rogue), Mongoose Bite and Counterattack (hunter): "
-		.. "shown for the few seconds after a dodge, parry or block opens them. Only your class's ones.", opt("reactive", function() pcall(scan, false, false, true) end))
+		.. "shown for the few seconds after a dodge, parry or block opens them. Only your class's ones. Works without \"Other procs\".", opt("reactive", function() pcall(scan, false, false, true) end))
 	win:Check(L, -216, "Minimap button", "Show the ProcFlare button at the minimap.", opt("showMinimap", applyMinimap))
 	win:Slider(L, -248, "Longest proc", 5, 120, 5, function() return db.maxDuration end,
 		function(v) db.maxDuration = v end, "Buffs up to this many seconds count as procs.", 170,
@@ -1474,7 +1474,7 @@ local function runUsableScan()
 	usablePending = false
 	if not db then return end
 	local wantPlayer = HAS_PROBES and db.clearcasting
-	local wantReactive = db.procs and db.reactive and #reactives > 0
+	local wantReactive = db.reactive and #reactives > 0
 	if wantPlayer or wantReactive then
 		queueScan(wantPlayer, false, wantReactive)
 	end
@@ -1545,7 +1545,7 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 	elseif event == "SPELL_UPDATE_USABLE" or event == "ACTIONBAR_UPDATE_USABLE" then
 		-- Fires on every resource change. Only needed to see the big proc through free or
 		-- instant spells and the reactive abilities: one scan 0.1 s after the first of a burst.
-		if not usablePending and ((HAS_PROBES and db.clearcasting) or (db.procs and db.reactive and #reactives > 0)) then
+		if not usablePending and ((HAS_PROBES and db.clearcasting) or (db.reactive and #reactives > 0)) then
 			usablePending = true
 			C_Timer.After(0.1, runUsableScan)
 		end

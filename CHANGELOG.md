@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Reactive abilities (Overpower, Revenge, Riposte, Mongoose Bite, Counterattack) now work on their own: turning off "Other procs" no longer hides them.
+
 ## 1.2.0
 
 - **Rebuff:** new icon that keeps your class buffs up in battlegrounds, parties and raids (solo optional). Out of combat it shows the next missing or running-out buff on you or your group; a click or its key (Key Bindings > ProcFlare, or `/click ProcFlareRebuff`) casts it on the next player in range. Hidden in combat.
