@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1
 
 - Reactive abilities (Overpower, Revenge, Riposte, Mongoose Bite, Counterattack) now work on their own: turning off "Other procs" no longer hides them.
 
