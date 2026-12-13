@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.2
 
 - Rebuff: less work out of combat (buff changes of nameplates and other non-group units are ignored, known spell ranks are cached) and code cleanup without behaviour changes.
 
