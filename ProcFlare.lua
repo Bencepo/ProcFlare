@@ -129,6 +129,8 @@ local db
 
 local function spellName(id) return C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id) end
 local function spellIcon(id) return C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id) end
+-- shared with Rebuff.lua
+ns.issecret, ns.spellName, ns.spellIcon = issecret, spellName, spellIcon
 
 local lastSoundAt = {}
 local function playSound(id, force)
@@ -722,6 +724,7 @@ end
 
 -- Reactive abilities (Overpower, Revenge, Riposte, Mongoose Bite, Counterattack).
 local reactives = {}      -- the class's abilities that are known: { id, name, icon, closedSeen, fired, glow }
+local function wantReactive() return db.reactive and #reactives > 0 end
 local reactiveById = {}   -- any rank id -> entry
 local function buildReactives()
 	-- Preserve state across SPELLS_CHANGED (e.g. Warrior stance swaps).
@@ -1114,6 +1117,7 @@ end
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local COPY_BACKDROP = { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 }
 local ACCENT = { 0.31, 0.70, 1, 1 }
+ns.ACCENT = ACCENT
 local RAW_VERSION = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")
 local VERSION = (RAW_VERSION and RAW_VERSION ~= "" and not RAW_VERSION:find("@")) and RAW_VERSION or "dev"
 
@@ -1427,10 +1431,8 @@ SlashCmdList.PROCFLARE = function(msg)
 	elseif msg == "rebuffdebug" then
 		if ns.RebuffDebug then ns.RebuffDebug() end
 	elseif msg == "rebuff" then
-		db.rebuff = not db.rebuff
-		if ns.RebuffRefresh then ns.RebuffRefresh() end
+		if ns.RebuffToggle then ns.RebuffToggle() end
 		if win then win:Refresh() end
-		print(PREFIX .. "rebuff icon " .. (db.rebuff and "on" or "off"))
 	elseif msg == "counter" then db.counter = not db.counter; drawCounter(); if win then win:Refresh() end
 	else openOptions() end
 end
@@ -1474,9 +1476,9 @@ local function runUsableScan()
 	usablePending = false
 	if not db then return end
 	local wantPlayer = HAS_PROBES and db.clearcasting
-	local wantReactive = db.reactive and #reactives > 0
-	if wantPlayer or wantReactive then
-		queueScan(wantPlayer, false, wantReactive)
+	local doReactive = wantReactive()
+	if wantPlayer or doReactive then
+		queueScan(wantPlayer, false, doReactive)
 	end
 end
 
@@ -1545,7 +1547,7 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 	elseif event == "SPELL_UPDATE_USABLE" or event == "ACTIONBAR_UPDATE_USABLE" then
 		-- Fires on every resource change. Only needed to see the big proc through free or
 		-- instant spells and the reactive abilities: one scan 0.1 s after the first of a burst.
-		if not usablePending and ((HAS_PROBES and db.clearcasting) or (db.reactive and #reactives > 0)) then
+		if not usablePending and ((HAS_PROBES and db.clearcasting) or wantReactive()) then
 			usablePending = true
 			C_Timer.After(0.1, runUsableScan)
 		end
