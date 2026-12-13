@@ -252,7 +252,7 @@ local function scanUnit(unit, now)
 		if a == nil then break end
 		if a == false then
 			hidden = true
-		else
+		elseif type(a) == "table" then
 			for k, e in ipairs(entries) do
 				if a.name and e.names[a.name] then
 					local left = leftOf(a, now)
