@@ -820,9 +820,9 @@ function ns.RebuffToggle()
 end
 
 ---------------------------------------------------------------- options
-function ns.RebuffOptions(w, L, R)
+function ns.RebuffOptions(window, L, R)
 	-- a collapsible section; its height follows the class's buffs (set at the end)
-	local win = w:Section("rebuff", "Rebuff (out of combat)", 200)
+	local win = window:Section("rebuff", "Rebuff (out of combat)", 200)
 	local y = 16
 	local function get(key) return function() return db[key] end end
 	local function set(key) return function(v) db[key] = v; ns.RebuffRefresh() end end
@@ -866,5 +866,4 @@ function ns.RebuffOptions(w, L, R)
 	win:Text(L, row - 6, "Key: Key Bindings > ProcFlare. Macro: /click " .. BUTTON .. ". Shift-drag the icon to move it.", 488)
 	win.h = -(row - 30)
 	win:Relayout()
-	return win
 end

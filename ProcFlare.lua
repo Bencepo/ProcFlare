@@ -1276,25 +1276,13 @@ end
 -- Own window instead of a page in the game's options: drag it anywhere, it stays open
 -- while you play, and every change shows at once.
 local win
--- sound picks: ProcFlare's own sounds and game sounds (numbers), plus SharedMedia sounds ("lsm:Name")
-local function soundItems()
-	local items = {}
-	for _, it in ipairs(SOUNDS) do items[#items + 1] = it end
-	local UI = _G.LibStub("BencepoUI-1.0")
-	for _, it in ipairs(UI:SoundChoices()) do
-		if it[1]:find("^lsm:") then items[#items + 1] = { it[1], "Custom: " .. it[2] } end
-	end
-	return items
-end
-
 local function buildWindow()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	-- colours of the logo family with ProcFlare's blue; the player's style (Appearance) on top
-	local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style)
 	win = UI:CreateWindow({
 		name = "ProcFlareOptionsFrame", title = ADDON, width = 520, height = 400,
 		subtitle = (RAW_VERSION and not RAW_VERSION:find("@")) and RAW_VERSION or nil,
-		theme = THEME, accent = ACCENT, db = db, posKey = "optPos",
+		theme = UI:ApplyStyle({ accent = ACCENT }, db.style), accent = ACCENT, db = db, posKey = "optPos",
 		bugUrl = "https://github.com/Bencepo/ProcFlare/issues/new/choose",
 	})
 	local function opt(key, onChange)
@@ -1340,6 +1328,15 @@ local function buildWindow()
 		function(v) db.scale = v; layout() end, "Size of the icons in percent.", 170,
 		function(v) return v .. " %" end)
 
+	-- sound picks: ProcFlare's own sounds and game sounds (numbers), plus SharedMedia sounds ("lsm:Name")
+	local function soundItems()
+		local items = {}
+		for _, it in ipairs(SOUNDS) do items[#items + 1] = it end
+		for _, it in ipairs(UI:SoundChoices()) do
+			if it[1]:find("^lsm:") then items[#items + 1] = { it[1], "Custom: " .. it[2] } end
+		end
+		return items
+	end
 	local packItems = {}
 	for i, p in ipairs(PACKS) do packItems[#packItems + 1] = { i, p.name } end
 	local soundTip = " Your own sounds: SharedMedia addons add theirs to the list. The mouse wheel scrolls it."
