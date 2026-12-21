@@ -134,7 +134,7 @@ ns.issecret, ns.spellName, ns.spellIcon = issecret, spellName, spellIcon
 
 local lastSoundAt = {}
 local function playSound(id, force)
-	if not id or id == 0 then return end
+	if not id or id == 0 or id == "none" then return end
 	if not force then
 		local now = GetTime()
 		if lastSoundAt[id] and now - lastSoundAt[id] < 0.12 then return end
@@ -145,6 +145,8 @@ local function playSound(id, force)
 		local v = (db and tonumber(db.volume)) or 100
 		v = max(25, min(100, floor((v + 12) / 25) * 25))
 		PlaySoundFile("Interface\\AddOns\\ProcFlare\\Sounds\\" .. SOUND_FILES[id] .. "_" .. v .. ".ogg", channel)
+	elseif type(id) == "string" then -- a SharedMedia sound ("lsm:Name")
+		_G.LibStub("BencepoUI-1.0"):PlaySound(id, nil, channel)
 	elseif id > 0 then
 		PlaySound(id, channel)
 	end
@@ -1274,12 +1276,25 @@ end
 -- Own window instead of a page in the game's options: drag it anywhere, it stays open
 -- while you play, and every change shows at once.
 local win
+-- sound picks: ProcFlare's own sounds and game sounds (numbers), plus SharedMedia sounds ("lsm:Name")
+local function soundItems()
+	local items = {}
+	for _, it in ipairs(SOUNDS) do items[#items + 1] = it end
+	local UI = _G.LibStub("BencepoUI-1.0")
+	for _, it in ipairs(UI:SoundChoices()) do
+		if it[1]:find("^lsm:") then items[#items + 1] = { it[1], "Custom: " .. it[2] } end
+	end
+	return items
+end
+
 local function buildWindow()
 	local UI = _G.LibStub("BencepoUI-1.0")
+	-- colours of the logo family with ProcFlare's blue; the player's style (Appearance) on top
+	local THEME = UI:ApplyStyle({ accent = ACCENT }, db.style)
 	win = UI:CreateWindow({
-		name = "ProcFlareOptionsFrame", title = ADDON, width = 520, height = 790,
+		name = "ProcFlareOptionsFrame", title = ADDON, width = 520, height = 400,
 		subtitle = (RAW_VERSION and not RAW_VERSION:find("@")) and RAW_VERSION or nil,
-		accent = ACCENT, db = db, posKey = "optPos",
+		theme = THEME, accent = ACCENT, db = db, posKey = "optPos",
 		bugUrl = "https://github.com/Bencepo/ProcFlare/issues/new/choose",
 	})
 	local function opt(key, onChange)
@@ -1288,76 +1303,83 @@ local function buildWindow()
 			if onChange then onChange(v) end
 		end
 	end
+	local L, R = 16, 270
 
-	-- left: what is shown
-	local L = 16
-	win:Header(L, -48, "Alerts")
-	win:Check(L, -72, BIG_PROC.label .. " alert", "Big pulsing icon while " .. BIG_PROC.label
+	-- always visible: what you do most
+	local top = win:Banner(58)
+	local prev = top:Button("Preview", 110, preview, "Shows Clearcasting and a weapon proc for 6 seconds, with sounds.")
+	prev:SetPoint("TOPLEFT", 10, -8)
+	local move = top:Button("Move icons", 130, function() setMoving(not moving) end,
+		"Drag the icons where you want them. Your recent procs are shown: right-click one to mute or unmute it.")
+	move:SetPoint("LEFT", prev, "RIGHT", 8, 0)
+	win:OnRefresh(function() move:SetText(moving and "Done moving" or "Move icons") end)
+	doneButton:HookScript("OnClick", function() win:Refresh() end)
+	local unmute = top:Button("Unmute all", 110, function() wipe(db.muted); refreshMoveMode() end, "Alerts for every proc again.")
+	unmute:SetPoint("LEFT", move, "RIGHT", 8, 0)
+	local seen = top:Button("Seen procs", 110, showSeenProcs, "Every proc ProcFlare has seen with its spell ID, ready to copy.")
+	seen:SetPoint("LEFT", unmute, "RIGHT", 8, 0)
+	top:Text(10, -36, "Muting: click \"Move icons\", then right-click a proc. Open this window with /pfl menu.", 470)
+
+	-- collapsible sections, all closed at first
+	local sec = win:Section("alerts", "Alerts", 146)
+	sec:Check(L, -8, BIG_PROC.label .. " alert", "Big pulsing icon while " .. BIG_PROC.label
 		.. " is up (Clearcasting for druids, mages and shamans, Shadow Trance from Nightfall for warlocks).",
 		opt("clearcasting", function() pcall(scan, true, false, false) end))
-	win:Check(L, -96, "Screen flash", "Short blue flash at the screen edges when Clearcasting procs.", opt("flash"))
-	win:Check(L, -120, "Other procs", "Small icons with countdown for weapon, trinket and talent procs.", opt("procs"))
-	win:Check(L, -144, "Procs on the target", "Debuffs your weapon or talents put on your target, e.g. Icy Chill or Spell Vulnerability.",
+	sec:Check(L, -32, "Screen flash", "Short blue flash at the screen edges when Clearcasting procs.", opt("flash"))
+	sec:Check(L, -56, "Other procs", "Small icons with countdown for weapon, trinket and talent procs.", opt("procs"))
+	sec:Check(L, -80, "Procs on the target", "Debuffs your weapon or talents put on your target, e.g. Icy Chill or Spell Vulnerability.",
 		opt("targetProcs", function() pcall(scan, false, true, false) end))
-	win:Check(L, -168, "Only my own procs", "Ignore short buffs other players put on you.", opt("onlyMine"))
-	win:Check(L, -192, "Reactive abilities", "Overpower and Revenge (warrior), Riposte (rogue), Mongoose Bite and Counterattack (hunter): "
+	sec:Check(R, -8, "Only my own procs", "Ignore short buffs other players put on you.", opt("onlyMine"))
+	sec:Check(R, -32, "Reactive abilities", "Overpower and Revenge (warrior), Riposte (rogue), Mongoose Bite and Counterattack (hunter): "
 		.. "shown for the few seconds after a dodge, parry or block opens them. Only your class's ones. Works without \"Other procs\".", opt("reactive", function() pcall(scan, false, false, true) end))
-	win:Check(L, -216, "Minimap button", "Show the ProcFlare button at the minimap.", opt("showMinimap", applyMinimap))
-	win:Slider(L, -248, "Longest proc", 5, 120, 5, function() return db.maxDuration end,
+	sec:Check(R, -56, "Minimap button", "Show the ProcFlare button at the minimap.", opt("showMinimap", applyMinimap))
+	sec:Slider(L, -108, "Longest proc", 5, 120, 5, function() return db.maxDuration end,
 		function(v) db.maxDuration = v end, "Buffs up to this many seconds count as procs.", 170,
 		function(v) return v .. " s" end)
-	win:Slider(L, -288, "Size", 50, 200, 10, function() return db.scale end,
+	sec:Slider(R, -108, "Size", 50, 200, 10, function() return db.scale end,
 		function(v) db.scale = v; layout() end, "Size of the icons in percent.", 170,
 		function(v) return v .. " %" end)
 
-	-- right: sounds
-	local R = 270
 	local packItems = {}
 	for i, p in ipairs(PACKS) do packItems[#packItems + 1] = { i, p.name } end
-	win:Header(R, -48, "Sound")
-	win:Dropdown(R, -70, "Sound pack", 220, packItems, function() return db.pack or 1 end, function(v)
+	local soundTip = " Your own sounds: SharedMedia addons add theirs to the list. The mouse wheel scrolls it."
+	sec = win:Section("sound", "Sound", 140)
+	sec:Dropdown(L, -6, "Sound pack", 220, packItems, function() return db.pack or 1 end, function(v)
 		local p = PACKS[v]
 		if not p then return end
 		db.pack, db.ccSound, db.procSound = v, p.cc, p.proc
 		playSound(p.cc, true)
 	end, "Melee: drums, horns and steel. Caster: arcane, frost and fire. Sets both sounds below; each can still be changed.")
-	win:Dropdown(R, -116, "Clearcasting sound", 220, SOUNDS, function() return db.ccSound end,
-		function(v) db.ccSound = v; playSound(v, true) end, "Sound when Clearcasting procs.")
-	win:Dropdown(R, -162, "Proc sound", 220, SOUNDS, function() return db.procSound end,
-		function(v) db.procSound = v; playSound(v, true) end, "Sound when another proc fires.")
-	win:Slider(R, -210, "Volume", 25, 100, 25, function() return db.volume end,
+	sec:Dropdown(R, -6, "Clearcasting sound", 220, soundItems, function() return db.ccSound end,
+		function(v) db.ccSound = v; playSound(v, true) end, "Sound when Clearcasting procs." .. soundTip)
+	sec:Dropdown(L, -52, "Sound channel", 220, CHANNELS, function() return db.channel end,
+		function(v) db.channel = v; playSound(db.ccSound, true) end,
+		"Which of the game's volume sliders (System > Audio) controls ProcFlare's sounds.")
+	sec:Dropdown(R, -52, "Proc sound", 220, soundItems, function() return db.procSound end,
+		function(v) db.procSound = v; playSound(v, true) end, "Sound when another proc fires." .. soundTip)
+	sec:Slider(L, -100, "Volume", 25, 100, 25, function() return db.volume end,
 		function(v) db.volume = v; playSound(db.ccSound, true) end,
 		"Volume of ProcFlare's own sounds. The game's volume slider for the sound channel applies on top.", 170,
 		function(v) return v .. " %" end)
-	win:Dropdown(R, -250, "Sound channel", 220, CHANNELS, function() return db.channel end,
-		function(v) db.channel = v; playSound(db.ccSound, true) end,
-		"Which of the game's volume sliders (System > Audio) controls ProcFlare's sounds.")
 
-	-- bottom: preview and position
-	local prev = win:Button("Preview", 110, preview, "Shows Clearcasting and a weapon proc for 6 seconds, with sounds.")
-	prev:SetPoint("TOPLEFT", L, -340)
-	local move = win:Button("Move icons", 130, function() setMoving(not moving) end,
-		"Drag the icons where you want them. Your recent procs are shown: right-click one to mute or unmute it.")
-	move:SetPoint("LEFT", prev, "RIGHT", 8, 0)
-	win:OnRefresh(function() move:SetText(moving and "Done moving" or "Move icons") end)
-	doneButton:HookScript("OnClick", function() win:Refresh() end)
-	local unmute = win:Button("Unmute all", 110, function() wipe(db.muted); refreshMoveMode() end, "Alerts for every proc again.")
-	unmute:SetPoint("LEFT", move, "RIGHT", 8, 0)
-	local seen = win:Button("Seen procs", 110, showSeenProcs, "Every proc ProcFlare has seen with its spell ID, ready to copy.")
-	seen:SetPoint("LEFT", unmute, "RIGHT", 8, 0)
-	win:Text(L, -378, "Muting: click \"Move icons\", then right-click a proc. Changes apply at once; the window stays open while you play.", 488)
-
-	-- proc counter
-	win:Header(L, -414, "Proc counter")
-	win:Check(L, -438, "Show proc counter", "Small window that counts each proc in this fight and in the last fight. Drag it to move it.",
+	sec = win:Section("counter", "Proc counter", 64)
+	sec:Check(L, -8, "Show proc counter", "Small window that counts each proc in this fight and in the last fight. Drag it to move it.",
 		opt("counter", function() drawCounter() end))
-	win:Check(R, -438, "Reset when a fight starts", "Entering combat starts a new count; the old one becomes \"Last\". "
+	sec:Check(R, -8, "Reset when a fight starts", "Entering combat starts a new count; the old one becomes \"Last\". "
 		.. "Off: the count runs on until you reset it.", opt("counterReset"))
-	local reset = win:Button("Reset counter", 130, newFight, "Starts a new count; the current one becomes \"Last\". Also: right-click the counter.")
-	reset:SetPoint("TOPLEFT", L, -476)
+	local reset = sec:Button("Reset counter", 130, newFight, "Starts a new count; the current one becomes \"Last\". Also: right-click the counter.")
+	reset:SetPoint("TOPLEFT", L, -34)
 
 	-- rebuff icon (Rebuff.lua)
-	if ns.RebuffOptions then ns.RebuffOptions(win, L, R, -514) end
+	if ns.RebuffOptions then ns.RebuffOptions(win, L, R) end
+
+	sec = win:Section("style", "Appearance", 56)
+	sec:Dropdown(L, -6, "Style", 200, UI:StyleChoices(), function() return db.style or "logo" end, function(v)
+		if v == (db.style or "logo") then return end
+		db.style = v
+		UI:AskReload()
+	end, "Colours of ProcFlare's windows. Applies after reloading the interface.")
+	sec:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
 end
 
 local function ensureWindow()
@@ -1434,7 +1456,7 @@ SlashCmdList.PROCFLARE = function(msg)
 		if ns.RebuffToggle then ns.RebuffToggle() end
 		if win then win:Refresh() end
 	elseif msg == "counter" then db.counter = not db.counter; drawCounter(); if win then win:Refresh() end
-	else openOptions() end
+	else openOptions() end -- "menu", "settings" or nothing: the window
 end
 
 ---------------------------------------------------------------- events

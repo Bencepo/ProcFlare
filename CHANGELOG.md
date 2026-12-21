@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The settings window is grouped in sections that open and close with a click on their heading, all closed at first; Preview, Move icons, Unmute all and Seen procs stay on top. The window is only as tall as the open sections and remembers which ones you opened.
+- Colours of the Bencepo logo family (warm black, ProcFlare blue). Settings > Appearance > Style: Logo, Slate (the old blue grey) or Graphite; applies after a reload.
+- Your own sounds: sounds of SharedMedia addons appear in the Clearcasting and proc sound lists ("Custom: ..."). Long lists scroll with the mouse wheel.
+- /pfl menu (or /pfl settings) opens the window.
+
 ## 1.2.2
 
 - Rebuff: less work out of combat (buff changes of nameplates and other non-group units are ignored, known spell ranks are cached) and code cleanup without behaviour changes.

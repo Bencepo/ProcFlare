@@ -820,11 +820,13 @@ function ns.RebuffToggle()
 end
 
 ---------------------------------------------------------------- options
-function ns.RebuffOptions(win, L, R, y)
+function ns.RebuffOptions(w, L, R)
+	-- a collapsible section; its height follows the class's buffs (set at the end)
+	local win = w:Section("rebuff", "Rebuff (out of combat)", 200)
+	local y = 16
 	local function get(key) return function() return db[key] end end
 	local function set(key) return function(v) db[key] = v; ns.RebuffRefresh() end end
 	local function opt(key) return get(key), set(key) end
-	win:Header(L, y, "Rebuff (out of combat)")
 	win:Check(L, y - 24, "Rebuff icon", "One icon for your missing class buffs on you and your group. "
 		.. "Click it or press its key: casts the next missing buff on the next player. Hidden in combat.", opt("rebuff"))
 	win:Check(R, y - 24, "Use party spells", "Casts the party version (Gift of the Wild, Prayer of Fortitude, "
@@ -862,5 +864,7 @@ function ns.RebuffOptions(win, L, R, y)
 		row = row - 24
 	end
 	win:Text(L, row - 6, "Key: Key Bindings > ProcFlare. Macro: /click " .. BUTTON .. ". Shift-drag the icon to move it.", 488)
-	return row - 30
+	win.h = -(row - 30)
+	win:Relayout()
+	return win
 end
