@@ -311,6 +311,42 @@ local function layout()
 	if p then anchor:SetPoint(p[1], UIParent, p[2] or p[1], p[3], p[4]) else anchor:SetPoint("CENTER", 0, 160) end
 end
 
+-- The logo look of the Bencepo menus for the alerts (Appearance "Blizzard (game look)" keeps the
+-- game's): a soft glow and Cinzel name on the big icon, thin frames on dark wells for the small ones.
+-- Kept on ns: this file is close to Lua's 200 locals per chunk.
+function ns.SkinAlerts()
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.Theme) or db.style == "blizzard" or ns.skinned then return end
+	ns.skinned = true
+	local T = UI:Theme(ns.ACCENT, db.style)
+	ns.T, ns.UI = T, UI
+	local art = UI:Art(ADDON)
+	cc.glow:SetTexture(art .. "glow")
+	cc.glow:SetBlendMode("ADD")
+	cc.glow:SetSize(150, 150)
+	local ccBack = cc:CreateTexture(nil, "BACKGROUND")
+	ccBack:SetPoint("TOPLEFT", -1, 1)
+	ccBack:SetPoint("BOTTOMRIGHT", 1, -1)
+	ccBack:SetColorTexture(T.well[1], T.well[2], T.well[3], 1)
+	cc.icon:ClearAllPoints()
+	cc.icon:SetPoint("TOPLEFT", 1, -1)
+	cc.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+	UI:SkinIcon(cc.icon, cc, T):SetColor({ BIG_COLOR[1], BIG_COLOR[2], BIG_COLOR[3], 1 })
+	UI:TitleFont(cc.label, ADDON, 17, "GameFontNormalLarge")
+	for _, f in ipairs(slots) do
+		f.border:SetTexture(art .. "glow")
+		f.border:SetSize(64, 64)
+		f.border:SetAlpha(0.55)
+		local back = f:CreateTexture(nil, "BACKGROUND")
+		back:SetPoint("TOPLEFT", -1, 1)
+		back:SetPoint("BOTTOMRIGHT", 1, -1)
+		back:SetColorTexture(T.well[1], T.well[2], T.well[3], 1)
+		f.ring = UI:SkinIcon(f.icon, f, T)
+		f.ring:SetColor({ 1, 0.85, 0.3, 1 })
+		f.name:SetTextColor(T.text[1], T.text[2], T.text[3])
+	end
+end
+
 ---------------------------------------------------------------- proc counter
 -- How often each proc fired in this fight and in the last one. A fight starts
 -- when you enter combat (if "reset when a fight starts" is on) or on a manual reset.
@@ -343,7 +379,9 @@ local function buildCounter()
 		local point, _, rel, x, y = self:GetPoint()
 		db.counterPos = { point, rel, x, y }
 	end)
-	if f.SetBackdrop then
+	if ns.T then
+		ns.UI:Skin(f, ns.T, { alpha = 0.88, top = true })
+	elseif f.SetBackdrop then
 		f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
 		f:SetBackdropColor(0, 0, 0, 0.6)
 		f:SetBackdropBorderColor(0.31, 0.70, 1, 0.6)
@@ -353,6 +391,10 @@ local function buildCounter()
 	f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	f.title:SetPoint("TOPLEFT", 6, -5)
 	f.title:SetText("Procs")
+	if ns.T then
+		ns.UI:TitleFont(f.title, ADDON, 11, "GameFontNormalSmall")
+		f.title:SetTextColor(ns.T.accent[1], ns.T.accent[2], ns.T.accent[3])
+	end
 	f.headLast = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	f.headLast:SetPoint("TOPRIGHT", -6, -5)
 	f.headLast:SetWidth(34)
@@ -1176,6 +1218,9 @@ end
 
 local function showSeenProcs()
 	if not seenFrame then
+		-- the menus' colours (slate when the logo look is off)
+		local T = ns.T or { bg = { 0.059, 0.075, 0.094, 0.97 }, panel = { 0.110, 0.137, 0.173, 1 },
+			line = { 0.157, 0.192, 0.235, 1 }, well = { 0.043, 0.055, 0.071, 1 } }
 		local f = CreateFrame("Frame", "ProcFlareSeenProcsFrame", UIParent, "BackdropTemplate")
 		f:SetSize(560, 380)
 		f:SetPoint("CENTER")
@@ -1188,8 +1233,8 @@ local function showSeenProcs()
 		f:SetScript("OnDragStart", f.StartMoving)
 		f:SetScript("OnDragStop", f.StopMovingOrSizing)
 		f:SetBackdrop(COPY_BACKDROP)
-		f:SetBackdropColor(0.059, 0.075, 0.094, 0.97)
-		f:SetBackdropBorderColor(0.157, 0.192, 0.235, 1)
+		f:SetBackdropColor(T.bg[1], T.bg[2], T.bg[3], 0.97)
+		f:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
 		tinsert(UISpecialFrames, "ProcFlareSeenProcsFrame")
 		local top = f:CreateTexture(nil, "ARTWORK")
 		top:SetPoint("TOPLEFT", 1, -1)
@@ -1204,20 +1249,20 @@ local function showSeenProcs()
 		close:SetSize(22, 22)
 		close:SetPoint("TOPRIGHT", -8, -8)
 		close:SetBackdrop(COPY_BACKDROP)
-		close:SetBackdropColor(0.110, 0.137, 0.173, 1)
-		close:SetBackdropBorderColor(0.157, 0.192, 0.235, 1)
+		close:SetBackdropColor(T.panel[1], T.panel[2], T.panel[3], 1)
+		close:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
 		local x = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		x:SetPoint("CENTER", 0, 1)
 		x:SetText("x")
 		close:SetScript("OnClick", function() f:Hide() end)
 		close:SetScript("OnEnter", function() close:SetBackdropBorderColor(ACCENT[1], ACCENT[2], ACCENT[3], 1) end)
-		close:SetScript("OnLeave", function() close:SetBackdropBorderColor(0.157, 0.192, 0.235, 1) end)
+		close:SetScript("OnLeave", function() close:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1) end)
 		local well = CreateFrame("Frame", nil, f, "BackdropTemplate")
 		well:SetPoint("TOPLEFT", 12, -36)
 		well:SetPoint("BOTTOMRIGHT", -12, 38)
 		well:SetBackdrop(COPY_BACKDROP)
-		well:SetBackdropColor(0.043, 0.055, 0.071, 1)
-		well:SetBackdropBorderColor(0.157, 0.192, 0.235, 1)
+		well:SetBackdropColor(T.well[1], T.well[2], T.well[3], 1)
+		well:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
 		local scroll = CreateFrame("ScrollFrame", nil, well, "UIPanelScrollFrameTemplate")
 		scroll:SetPoint("TOPLEFT", 8, -6)
 		scroll:SetPoint("BOTTOMRIGHT", -28, 6)
@@ -1242,8 +1287,8 @@ local function showSeenProcs()
 		clear:SetSize(80, 22)
 		clear:SetPoint("BOTTOMRIGHT", -12, 8)
 		clear:SetBackdrop(COPY_BACKDROP)
-		clear:SetBackdropColor(0.110, 0.137, 0.173, 1)
-		clear:SetBackdropBorderColor(0.157, 0.192, 0.235, 1)
+		clear:SetBackdropColor(T.panel[1], T.panel[2], T.panel[3], 1)
+		clear:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
 		local cfs = clear:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		cfs:SetPoint("CENTER", 0, 0)
 		clear:SetFontString(cfs)
@@ -1257,7 +1302,7 @@ local function showSeenProcs()
 			GameTooltip:Show()
 		end)
 		clear:SetScript("OnLeave", function(self)
-			self:SetBackdropBorderColor(0.157, 0.192, 0.235, 1)
+			self:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
 			GameTooltip:Hide()
 		end)
 		local hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1369,11 +1414,11 @@ local function buildWindow()
 	if ns.RebuffOptions then ns.RebuffOptions(win, L, R) end
 
 	sec = win:Section("style", "Appearance", 56, "palette")
-	sec:Dropdown(L, -6, "Style", 200, UI:StyleChoices(), function() return db.style or "logo" end, function(v)
+	sec:Dropdown(L, -6, "Style", 200, UI:StyleChoices(true), function() return db.style or "logo" end, function(v)
 		if v == (db.style or "logo") then return end
 		db.style = v
 		UI:AskReload()
-	end, "Colours of ProcFlare's windows. Applies after reloading the interface.")
+	end, "Colours of ProcFlare's windows, alerts and counter. Blizzard keeps the game's look for the alerts. Applies after reloading the interface.")
 	sec:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
 end
 
@@ -1521,6 +1566,7 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 		db.seen = db.seen or {}
 		db.procLog = db.procLog or {}
 		layout()
+		pcall(ns.SkinAlerts)
 		drawCounter()
 		if ns.RebuffInit then ns.RebuffInit(db, PREFIX) end
 		registerSettings()

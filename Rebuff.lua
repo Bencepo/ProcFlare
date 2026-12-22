@@ -484,8 +484,27 @@ local function short(unit)
 	return n
 end
 
+-- The logo look (ProcFlare.lua's SkinAlerts sets ns.T): a 1 px accent frame and a soft glow.
+local skinned = false
+local function skin()
+	skinned = true
+	local T = ns.T
+	if not (T and ns.UI) then return end
+	border:ClearAllPoints()
+	border:SetPoint("TOPLEFT", -1, 1)
+	border:SetPoint("BOTTOMRIGHT", 1, -1)
+	local glow = btn:CreateTexture(nil, "BACKGROUND", nil, -2)
+	glow:SetTexture(ns.UI:Art("ProcFlare") .. "glow")
+	glow:SetBlendMode("ADD")
+	glow:SetSize(84, 84)
+	glow:SetPoint("CENTER")
+	glow:SetVertexColor(T.accent[1], T.accent[2], T.accent[3], 0.5)
+	who:SetTextColor(T.text[1], T.text[2], T.text[3])
+end
+
 local function draw()
 	if InCombatLockdown() then return end
+	if not skinned then skin() end
 	local r = evaluate()
 	if r.total == 0 or not r.entry then
 		pulse:Stop()

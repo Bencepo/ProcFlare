@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The alerts in the new look: a soft glow and the name in Cinzel on the big proc icon, thin frames on dark backgrounds for the small proc icons and the rebuff icon, the proc counter and the Seen procs window in the menu's colours. Appearance > Style "Blizzard (game look)" keeps the old look of the alerts.
+- No text in the windows is cut off any more: buttons, tiles and dropdowns grow or wrap to fit their text.
 - New look of the settings window: the logo large at the top with the name in Cinzel, Report a bug, Ko-fi and the website as round buttons, the main actions as tiles with icons, sections with icons and switches instead of tick boxes.
 - The settings window is grouped in sections that open and close with a click on their heading, all closed at first; Preview, Move icons, Unmute all and Seen procs stay on top. The window is only as tall as the open sections and remembers which ones you opened.
 - Colours of the Bencepo logo family (warm black, ProcFlare blue). Settings > Appearance > Style: Logo, Slate (the old blue grey) or Graphite; applies after a reload.
