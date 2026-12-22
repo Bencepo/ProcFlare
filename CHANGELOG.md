@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed).
 - Section titles are centred; dropdowns stay inside the window (a long choice uses a smaller font) and show a chevron.
 - The alerts in the new look: a soft glow and the name in Cinzel on the big proc icon, thin frames on dark backgrounds for the small proc icons and the rebuff icon, the proc counter and the Seen procs window in the menu's colours. Appearance > Style "Blizzard (game look)" keeps the old look of the alerts.
 - No text in the windows is cut off any more: buttons, tiles and dropdowns grow or wrap to fit their text.
