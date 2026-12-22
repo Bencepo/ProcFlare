@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Settings: a section with its options in one column shows them centred; sections with two columns stay as they are.
+- Settings: the options of a section are centred from top to bottom; with one column also from left to right.
 - Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed).
 - Section titles are centred; dropdowns stay inside the window (a long choice uses a smaller font) and show a chevron.
 - The alerts in the new look: a soft glow and the name in Cinzel on the big proc icon, thin frames on dark backgrounds for the small proc icons and the rebuff icon, the proc counter and the Seen procs window in the menu's colours. Appearance > Style "Blizzard (game look)" keeps the old look of the alerts.
