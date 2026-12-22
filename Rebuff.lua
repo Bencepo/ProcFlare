@@ -351,7 +351,7 @@ local function scanUnit(unit, now)
 			for k, e in ipairs(entries) do
 				if a.name and e.names[a.name] then
 					local src = a.sourceUnit
-					if e.def.own and readable(src) and not UnitIsUnit(src, "player") then
+					if e.def.own and readable(src) and not UnitIsUnit(src --[[@as string]], "player") then
 						-- another paladin's blessing: not yours, but yours must be a different one
 						others[a.name] = true
 					else
