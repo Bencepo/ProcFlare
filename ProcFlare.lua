@@ -1280,7 +1280,7 @@ local function buildWindow()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	-- colours of the logo family with ProcFlare's blue; the player's style (Appearance) on top
 	win = UI:CreateWindow({
-		name = "ProcFlareOptionsFrame", title = ADDON, width = 520, height = 400,
+		name = "ProcFlareOptionsFrame", title = ADDON, addon = ADDON, width = 520, height = 400,
 		subtitle = (RAW_VERSION and not RAW_VERSION:find("@")) and RAW_VERSION or nil,
 		theme = UI:ApplyStyle({ accent = ACCENT }, db.style), accent = ACCENT, db = db, posKey = "optPos",
 		bugUrl = "https://github.com/Bencepo/ProcFlare/issues/new/choose",
@@ -1294,22 +1294,20 @@ local function buildWindow()
 	local L, R = 16, 270
 
 	-- always visible: what you do most
-	local top = win:Banner(58)
-	local prev = top:Button("Preview", 110, preview, "Shows Clearcasting and a weapon proc for 6 seconds, with sounds.")
-	prev:SetPoint("TOPLEFT", 10, -8)
-	local move = top:Button("Move icons", 130, function() setMoving(not moving) end,
-		"Drag the icons where you want them. Your recent procs are shown: right-click one to mute or unmute it.")
-	move:SetPoint("LEFT", prev, "RIGHT", 8, 0)
-	win:OnRefresh(function() move:SetText(moving and "Done moving" or "Move icons") end)
+	local top = win:Banner(86)
+	local _, tiles = top:Tiles(0, 0, 496, 4, {
+		{ "play", "Preview", preview, "Shows Clearcasting and a weapon proc for 6 seconds, with sounds." },
+		{ "move", "Move icons", function() setMoving(not moving) end,
+			"Drag the icons where you want them. Your recent procs are shown: right-click one to mute or unmute it." },
+		{ "sound", "Unmute all", function() wipe(db.muted); refreshMoveMode() end, "Alerts for every proc again." },
+		{ "list", "Seen procs", showSeenProcs, "Every proc ProcFlare has seen with its spell ID, ready to copy." },
+	}, 54)
+	win:OnRefresh(function() tiles[2]:SetText(moving and "Done moving" or "Move icons") end)
 	doneButton:HookScript("OnClick", function() win:Refresh() end)
-	local unmute = top:Button("Unmute all", 110, function() wipe(db.muted); refreshMoveMode() end, "Alerts for every proc again.")
-	unmute:SetPoint("LEFT", move, "RIGHT", 8, 0)
-	local seen = top:Button("Seen procs", 110, showSeenProcs, "Every proc ProcFlare has seen with its spell ID, ready to copy.")
-	seen:SetPoint("LEFT", unmute, "RIGHT", 8, 0)
-	top:Text(10, -36, "Muting: click \"Move icons\", then right-click a proc. Open this window with /pfl menu.", 470)
+	top:Text(2, -64, "Muting: click \"Move icons\", then right-click a proc. Open this window with /pfl menu.", 490)
 
 	-- collapsible sections, all closed at first
-	local sec = win:Section("alerts", "Alerts", 146)
+	local sec = win:Section("alerts", "Alerts", 146, "bell")
 	sec:Check(L, -8, BIG_PROC.label .. " alert", "Big pulsing icon while " .. BIG_PROC.label
 		.. " is up (Clearcasting for druids, mages and shamans, Shadow Trance from Nightfall for warlocks).",
 		opt("clearcasting", function() pcall(scan, true, false, false) end))
@@ -1340,7 +1338,7 @@ local function buildWindow()
 	local packItems = {}
 	for i, p in ipairs(PACKS) do packItems[#packItems + 1] = { i, p.name } end
 	local soundTip = " Your own sounds: SharedMedia addons add theirs to the list. The mouse wheel scrolls it."
-	sec = win:Section("sound", "Sound", 140)
+	sec = win:Section("sound", "Sound", 140, "sound")
 	sec:Dropdown(L, -6, "Sound pack", 220, packItems, function() return db.pack or 1 end, function(v)
 		local p = PACKS[v]
 		if not p then return end
@@ -1359,7 +1357,7 @@ local function buildWindow()
 		"Volume of ProcFlare's own sounds. The game's volume slider for the sound channel applies on top.", 170,
 		function(v) return v .. " %" end)
 
-	sec = win:Section("counter", "Proc counter", 64)
+	sec = win:Section("counter", "Proc counter", 64, "chart")
 	sec:Check(L, -8, "Show proc counter", "Small window that counts each proc in this fight and in the last fight. Drag it to move it.",
 		opt("counter", function() drawCounter() end))
 	sec:Check(R, -8, "Reset when a fight starts", "Entering combat starts a new count; the old one becomes \"Last\". "
@@ -1370,7 +1368,7 @@ local function buildWindow()
 	-- rebuff icon (Rebuff.lua)
 	if ns.RebuffOptions then ns.RebuffOptions(win, L, R) end
 
-	sec = win:Section("style", "Appearance", 56)
+	sec = win:Section("style", "Appearance", 56, "palette")
 	sec:Dropdown(L, -6, "Style", 200, UI:StyleChoices(), function() return db.style or "logo" end, function(v)
 		if v == (db.style or "logo") then return end
 		db.style = v

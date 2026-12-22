@@ -822,7 +822,7 @@ end
 ---------------------------------------------------------------- options
 function ns.RebuffOptions(window, L, R)
 	-- a collapsible section; its height follows the class's buffs (set at the end)
-	local win = window:Section("rebuff", "Rebuff (out of combat)", 200)
+	local win = window:Section("rebuff", "Rebuff (out of combat)", 200, "refresh")
 	local y = 16
 	local function get(key) return function() return db[key] end end
 	local function set(key) return function(v) db[key] = v; ns.RebuffRefresh() end end
