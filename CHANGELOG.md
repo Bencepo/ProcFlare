@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Rebuff checked against WoW Forever: blessings last 1 hour and Salvation, Sanctuary and the greater blessings of Salvation no longer count as your blessing (Kings for yourself, Might for warriors and rogues, Wisdom for the rest); Omen of Clarity is no longer checked; Fear Ward for every priest; warlocks keep a Firestone or Spellstone on the main hand and can keep Demonic Sacrifice up (off by default); shaman imbues and Battle Shout with their Forever durations.
 - Readable without a background: with the window background off, the texts get an outline.
 - Rebuff in groups: only your own blessing counts (another paladin's does not hide a missing one), and yours is always one the player does not have yet. Paladins bless the whole group, each player with a fitting blessing (Kings when talented, else Might for warriors and rogues, Wisdom for the rest); druids keep Thorns up on the warriors of the group too.
 - Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.

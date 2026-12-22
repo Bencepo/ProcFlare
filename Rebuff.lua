@@ -27,19 +27,22 @@ local _, CLASS = UnitClass("player")
 -- cast when the first one is not known; group: the party version;
 -- scope "group" checks everyone, "self" only you; manaOnly: skip warriors and rogues;
 -- on: on by default; label: the name in the settings when the entry stands for several spells.
+-- Checked against WoW Forever (Dec 2026): blessings last 1 hour, Salvation is no blessing any more,
+-- Sanctuary is gone and Kings is baseline; Fear Ward and Divine Spirit are baseline for priests;
+-- shaman weapon imbues last 60 minutes; Firestone and Spellstone are weapon imbues; Demonic
+-- Sacrifice lasts 2 hours; Omen of Clarity is no buff to keep up.
 local BUFFS = {
 	DRUID = {
 		{ id = 1126, group = 21849, scope = "group", on = true, dur = 1800, gdur = 3600 }, -- Mark / Gift of the Wild
 		-- Thorns: you and the warriors of your group (the tanks)
 		{ id = 467, scope = "group", onlyClasses = { WARRIOR = true }, on = true, dur = 600 }, -- Thorns
-		{ id = 16864, scope = "self", on = true, dur = 600 },                              -- Omen of Clarity (talent)
 	},
 	PRIEST = {
 		{ id = 1243, group = 21562, scope = "group", on = true, dur = 1800, gdur = 3600 }, -- Power Word / Prayer of Fortitude
 		{ id = 14752, group = 27681, scope = "group", manaOnly = true, on = true, dur = 1800, gdur = 3600 }, -- Divine Spirit
 		{ id = 976, group = 27683, scope = "group", on = false, dur = 600, gdur = 1200 },  -- Shadow Protection
 		{ id = 588, scope = "self", on = true, dur = 600 },                                -- Inner Fire
-		{ id = 6346, scope = "group", on = false, dur = 600 },                             -- Fear Ward (dwarves)
+		{ id = 6346, scope = "group", on = false, dur = 600 },                             -- Fear Ward (every priest)
 		{ id = 2652, scope = "self", on = false, dur = 600 },                              -- Touch of Weakness (undead)
 		{ id = 18137, scope = "self", on = false, dur = 600 },                             -- Shadowguard (trolls)
 	},
@@ -51,19 +54,25 @@ local BUFFS = {
 	WARLOCK = {
 		{ id = 706, alts = { 687 }, scope = "self", on = true, label = "Demon Armor" }, -- Demon Armor / Demon Skin
 		{ id = 19028, scope = "self", on = true },                                  -- Soul Link (talent)
+		-- Firestone or Spellstone on the main hand (weapon imbues in Forever): the first stone in the bags
+		{ id = "stone", weapon = 16, scope = "self", on = true, label = "Firestone / Spellstone",
+			items = { 13603, 13602, 5522, 13701, 13700, 13699, 1254 } },
+		-- Demonic Sacrifice (2 hours in Forever): any of its buffs counts; off, it costs the demon
+		{ id = 18788, alts = { 18789, 18790, 18791, 18792 }, scope = "self", on = false, dur = 7200,
+			label = "Demonic Sacrifice" },
 	},
 	SHAMAN = {
 		{ id = 324, scope = "self", on = false, dur = 600 },                        -- Lightning Shield
-		-- any temporary enchant on the main hand counts; cast is the first imbue you know
+		-- any temporary enchant on the main hand counts (60 minutes in Forever); cast is the first imbue you know
 		{ id = 8232, alts = { 8024, 8033, 8017 }, weapon = 16, scope = "self", on = true, label = "Weapon imbue" },
 	},
 	HUNTER = {
-		{ id = 19506, scope = "self", on = true },                                  -- Trueshot Aura
+		{ id = 19506, scope = "self", on = true },                                  -- Trueshot Aura (raid-wide talent)
 		-- any aspect counts; cast is Aspect of the Hawk, else Monkey
 		{ id = 13165, alts = { 13163, 20043, 13161, 13159, 5118 }, scope = "self", on = true, label = "Aspect" },
 	},
 	WARRIOR = {
-		{ id = 6673, scope = "self", on = false, dur = 120 },                       -- Battle Shout
+		{ id = 6673, scope = "self", on = false, dur = 180 },                       -- Battle Shout (raid-wide)
 	},
 	ROGUE = {
 		-- poisons are items: any temporary enchant on the weapon counts; cast is the first poison
@@ -76,15 +85,15 @@ local BUFFS = {
 				10922, 10921, 10920, 10918, 9186, 6951, 5237, 3776, 3775 } },
 	},
 	PALADIN = {
-		-- you and your group: only your own blessing counts (each paladin gives one of his own);
-		-- cast per player: Kings when talented, else Might for warriors and rogues, Wisdom for the rest,
-		-- always one the player does not have from another paladin yet
-		{ id = 20911, alts = { 20217, 19740, 19742, 19977, 1038, 25899, 25898, 25782, 25894, 25890, 25895 },
-			scope = "group", own = true, on = true, dur = 300, label = "Blessing",
-			choose = { WARRIOR = { 20217, 19740 }, ROGUE = { 20217, 19740 }, any = { 20217, 19742, 19740 },
-				self = { 20911, 20217, 19740, 19742 } },
-			-- when the wanted one is taken by another paladin: the next of these (no Salvation, no greater ones)
-			fallback = { 20217, 19740, 19742, 20911, 19977 } },
+		-- you and your group, 1 hour: only your own blessing counts (each paladin gives one of his own);
+		-- cast per player: Might for warriors and rogues, Wisdom for the rest, Kings for you, always one
+		-- the player does not have from another paladin yet. Salvation is no blessing in Forever.
+		{ id = 19740, alts = { 20217, 19742, 19977, 25782, 25898, 25894, 25890 },
+			scope = "group", own = true, on = true, dur = 3600, label = "Blessing",
+			choose = { WARRIOR = { 19740, 20217 }, ROGUE = { 19740, 20217 }, any = { 19742, 20217, 19740 },
+				self = { 20217, 19742, 19740 } },
+			-- when the wanted one is taken by another paladin: the next of these
+			fallback = { 20217, 19740, 19742, 19977 } },
 		-- any aura counts; cast is Devotion Aura when none is up
 		{ id = 465, alts = { 7294, 19746, 19876, 19888, 19891, 20218 }, scope = "self", on = true, label = "Aura" },
 		{ id = 25780, scope = "self", on = false, dur = 1800 },                     -- Righteous Fury (tanks)
@@ -849,7 +858,7 @@ events:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
 		buildEntries()
 		queue()
 	elseif event == "BAG_UPDATE_DELAYED" then
-		if CLASS ~= "ROGUE" then return end
+		if CLASS ~= "ROGUE" and CLASS ~= "WARLOCK" then return end
 		buildEntries()
 		queue()
 	elseif event == "UNIT_INVENTORY_CHANGED" then
