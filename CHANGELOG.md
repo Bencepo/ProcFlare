@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Rebuff for paladins: a blessing on yourself (any blessing counts; cast is Sanctuary or Kings when talented, else Might or Wisdom), an aura (Devotion when none is up) and Righteous Fury (off by default, for tanks).
 - Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).
 - Settings: the options of a section are centred from top to bottom; with one column also from left to right.
 - Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed).

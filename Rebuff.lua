@@ -26,7 +26,7 @@ local _, CLASS = UnitClass("player")
 -- Buffs per class. id: the spell; alts: other spells whose buff counts too and that are
 -- cast when the first one is not known; group: the party version;
 -- scope "group" checks everyone, "self" only you; manaOnly: skip warriors and rogues;
--- on: on by default.
+-- on: on by default; label: the name in the settings when the entry stands for several spells.
 local BUFFS = {
 	DRUID = {
 		{ id = 1126, group = 21849, scope = "group", on = true, dur = 1800, gdur = 3600 }, -- Mark / Gift of the Wild
@@ -53,6 +53,15 @@ local BUFFS = {
 	},
 	WARRIOR = {
 		{ id = 6673, scope = "self", on = false, dur = 120 },                       -- Battle Shout
+	},
+	PALADIN = {
+		-- any blessing on you counts (also one from another paladin or a greater one); cast is the
+		-- first one you know: Sanctuary or Kings when talented, else Might, else Wisdom
+		{ id = 20911, alts = { 20217, 19740, 19742, 19977, 1038, 25899, 25898, 25782, 25894, 25890, 25895 },
+			scope = "self", on = true, dur = 300, label = "Blessing" },             -- Blessing on yourself
+		-- any aura counts; cast is Devotion Aura when none is up
+		{ id = 465, alts = { 7294, 19746, 19876, 19888, 19891, 20218 }, scope = "self", on = true, label = "Aura" },
+		{ id = 25780, scope = "self", on = false, dur = 1800 },                     -- Righteous Fury (tanks)
 	},
 }
 local NO_MANA = { WARRIOR = true, ROGUE = true }
@@ -870,7 +879,7 @@ function ns.RebuffOptions(window, L, R)
 	local row = y - 184
 	for i, def in ipairs(defs) do
 		local x = (i % 2 == 1) and L or R
-		local name = spellName(def.id) or ("Spell " .. def.id)
+		local name = def.label or spellName(def.id) or ("Spell " .. def.id)
 		local scope = def.scope == "group" and "you and your group" or "only you"
 		win:Check(x, row, name, "Check " .. name .. " (" .. scope .. ").",
 			function() return isOn(def) end,
