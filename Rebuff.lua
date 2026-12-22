@@ -30,7 +30,8 @@ local _, CLASS = UnitClass("player")
 local BUFFS = {
 	DRUID = {
 		{ id = 1126, group = 21849, scope = "group", on = true, dur = 1800, gdur = 3600 }, -- Mark / Gift of the Wild
-		{ id = 467, scope = "self", on = true, dur = 600 },                                -- Thorns
+		-- Thorns: you and the warriors of your group (the tanks)
+		{ id = 467, scope = "group", onlyClasses = { WARRIOR = true }, on = true, dur = 600 }, -- Thorns
 		{ id = 16864, scope = "self", on = true, dur = 600 },                              -- Omen of Clarity (talent)
 	},
 	PRIEST = {
@@ -75,10 +76,12 @@ local BUFFS = {
 				10922, 10921, 10920, 10918, 9186, 6951, 5237, 3776, 3775 } },
 	},
 	PALADIN = {
-		-- any blessing on you counts (also one from another paladin or a greater one); cast is the
-		-- first one you know: Sanctuary or Kings when talented, else Might, else Wisdom
+		-- you and your group: any blessing counts (also one from another paladin or a greater one);
+		-- cast per player: Kings when talented, else Might for warriors and rogues, Wisdom for the rest
 		{ id = 20911, alts = { 20217, 19740, 19742, 19977, 1038, 25899, 25898, 25782, 25894, 25890, 25895 },
-			scope = "self", on = true, dur = 300, label = "Blessing" },             -- Blessing on yourself
+			scope = "group", on = true, dur = 300, label = "Blessing",
+			choose = { WARRIOR = { 20217, 19740 }, ROGUE = { 20217, 19740 }, any = { 20217, 19742, 19740 },
+				self = { 20911, 20217, 19740, 19742 } } },
 		-- any aura counts; cast is Devotion Aura when none is up
 		{ id = 465, alts = { 7294, 19746, 19876, 19888, 19891, 20218 }, scope = "self", on = true, label = "Aura" },
 		{ id = 25780, scope = "self", on = false, dur = 1800 },                     -- Righteous Fury (tanks)
@@ -209,7 +212,17 @@ local function buildEntries()
 				local ok, info = pcall(C_Spell.GetSpellInfo, n)
 				if ok and info and info.spellID and not issecret(info.spellID) then all[#all + 1] = info.spellID end
 			end
-			entries[#entries + 1] = { def = def, k = #entries + 1, cast = cast, castIsBase = (cast == spellName(def.id)),
+			local chosen
+			if def.choose then
+				chosen = {}
+				for who, list in pairs(def.choose) do
+					for _, id in ipairs(list) do
+						local n = knows(id)
+						if n then chosen[who] = n break end
+					end
+				end
+			end
+			entries[#entries + 1] = { def = def, k = #entries + 1, cast = cast, castIsBase = (cast == spellName(def.id)), chosen = chosen,
 				icon = icon, names = names, ids = all, groupCast = groupCast, groupName = groupName,
 				groupIcon = groupCast and spellIcon(def.group) }
 		end
@@ -453,6 +466,16 @@ local function firstInRange(e, list, party)
 			spell = subgroupOf(u) == party and rankFor(e.def.group, e.groupCast, u)
 		else
 			spell = e.castIsBase and rankFor(e.def.id, e.cast, u) or e.cast
+			if e.chosen then
+				local who = "any"
+				if u == "player" then
+					who = "self"
+				else
+					local _, c = UnitClass(u)
+					if c and not issecret(c) and e.chosen[c] then who = c end
+				end
+				spell = e.chosen[who] or e.chosen.any or e.cast
+			end
 		end
 		if spell and inRange(spell, u) then return spell, u end
 	end
@@ -477,7 +500,8 @@ local function evaluate()
 			local uclass = (not issecret(rawClass)) and rawClass or nil
 			for k, e in ipairs(entries) do
 				if enabled(e) and (isPlayer or e.def.scope == "group")
-					and not (e.def.manaOnly and NO_MANA[uclass]) then
+					and not (e.def.manaOnly and NO_MANA[uclass])
+					and (isPlayer or not e.def.onlyClasses or e.def.onlyClasses[uclass]) then
 					local left = found[k]
 					if left == nil or left < limit then
 						local list = missing[k]
