@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Appearance > window look: background opacity and background colour (apply at once) and an accent colour of your own (applies after a reload), with Reset look.
 - Rebuff for every class: druid Omen of Clarity, priest Fear Ward / Touch of Weakness / Shadowguard (off), mage armor (any counts) and Dampen / Amplify Magic (off), warlock Soul Link, shaman weapon imbue (any temporary enchant on the main hand counts), hunter aspect (any counts) and rogue poisons on main and off hand (the first poison in your bags; the click uses it on the weapon).
 - Short command /pf opens the addon (next to the long one).
 - Rebuff for paladins: a blessing on yourself (any blessing counts; cast is Sanctuary or Kings when talented, else Might or Wisdom), an aura (Devotion when none is up) and Righteous Fury (off by default, for tanks).

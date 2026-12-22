@@ -11,6 +11,7 @@ globals = {
 	"ProcFlareDB",
 	"SLASH_PROCFLARE1",
 	"SLASH_PROCFLARE2",
+	"SLASH_PROCFLARE3",
 	"SlashCmdList",
 	"ProcFlare_OnCompartmentClick",
 	"BINDING_HEADER_PROCFLARE",
