@@ -76,12 +76,15 @@ local BUFFS = {
 				10922, 10921, 10920, 10918, 9186, 6951, 5237, 3776, 3775 } },
 	},
 	PALADIN = {
-		-- you and your group: any blessing counts (also one from another paladin or a greater one);
-		-- cast per player: Kings when talented, else Might for warriors and rogues, Wisdom for the rest
+		-- you and your group: only your own blessing counts (each paladin gives one of his own);
+		-- cast per player: Kings when talented, else Might for warriors and rogues, Wisdom for the rest,
+		-- always one the player does not have from another paladin yet
 		{ id = 20911, alts = { 20217, 19740, 19742, 19977, 1038, 25899, 25898, 25782, 25894, 25890, 25895 },
-			scope = "group", on = true, dur = 300, label = "Blessing",
+			scope = "group", own = true, on = true, dur = 300, label = "Blessing",
 			choose = { WARRIOR = { 20217, 19740 }, ROGUE = { 20217, 19740 }, any = { 20217, 19742, 19740 },
-				self = { 20911, 20217, 19740, 19742 } } },
+				self = { 20911, 20217, 19740, 19742 } },
+			-- when the wanted one is taken by another paladin: the next of these (no Salvation, no greater ones)
+			fallback = { 20217, 19740, 19742, 20911, 19977 } },
 		-- any aura counts; cast is Devotion Aura when none is up
 		{ id = 465, alts = { 7294, 19746, 19876, 19888, 19891, 20218 }, scope = "self", on = true, label = "Aura" },
 		{ id = 25780, scope = "self", on = false, dur = 1800 },                     -- Righteous Fury (tanks)
@@ -215,11 +218,18 @@ local function buildEntries()
 			local chosen
 			if def.choose then
 				chosen = {}
+				-- per kind of player: the known blessings in order of preference, then the fallbacks
 				for who, list in pairs(def.choose) do
+					local pref, seen = {}, {}
 					for _, id in ipairs(list) do
 						local n = knows(id)
-						if n then chosen[who] = n break end
+						if n and not seen[n] then pref[#pref + 1], seen[n] = n, true end
 					end
+					for _, id in ipairs(def.fallback or {}) do
+						local n = knows(id)
+						if n and not seen[n] then pref[#pref + 1], seen[n] = n, true end
+					end
+					chosen[who] = pref
 				end
 			end
 			entries[#entries + 1] = { def = def, k = #entries + 1, cast = cast, castIsBase = (cast == spellName(def.id)), chosen = chosen,
@@ -323,9 +333,14 @@ local function weaponScan()
 	end
 end
 
--- Fills found for one unit. Returns true when the buff list was hidden.
+-- Fills found for one unit (and othersOf[unit]: blessings it has from other players).
+-- Returns true when the buff list was hidden.
+local othersOf = {}
 local function scanUnit(unit, now)
 	wipe(found)
+	local others = othersOf[unit] or {}
+	wipe(others)
+	othersOf[unit] = others
 	local hidden = false
 	for i = 1, 40 do
 		local a = readAura(unit, i)
@@ -335,8 +350,14 @@ local function scanUnit(unit, now)
 		elseif type(a) == "table" then
 			for k, e in ipairs(entries) do
 				if a.name and e.names[a.name] then
-					local left = leftOf(a, now)
-					if not found[k] or left > found[k] then found[k] = left end
+					local src = a.sourceUnit
+					if e.def.own and readable(src) and not UnitIsUnit(src, "player") then
+						-- another paladin's blessing: not yours, but yours must be a different one
+						others[a.name] = true
+					else
+						local left = leftOf(a, now)
+						if not found[k] or left > found[k] then found[k] = left end
+					end
 				end
 			end
 		end
@@ -474,7 +495,12 @@ local function firstInRange(e, list, party)
 					local _, c = UnitClass(u)
 					if c and not issecret(c) and e.chosen[c] then who = c end
 				end
-				spell = e.chosen[who] or e.chosen.any or e.cast
+				local names = e.chosen[who] or e.chosen.any or {}
+				local have = othersOf[u] or {}
+				spell = nil
+				for _, n in ipairs(names) do
+					if not have[n] then spell = n break end
+				end
 			end
 		end
 		if spell and inRange(spell, u) then return spell, u end

@@ -1324,7 +1324,7 @@ local win
 local function buildWindow()
 	local UI = _G.LibStub("BencepoUI-1.0")
 	-- colours of the logo family with ProcFlare's blue; the player's style (Appearance) on top
-	win = UI:CreateWindow({
+	win = UI:CreateWindow({ solid = true,
 		name = "ProcFlareOptionsFrame", title = ADDON, addon = ADDON, width = 520, height = 400,
 		subtitle = (RAW_VERSION and not RAW_VERSION:find("@")) and RAW_VERSION or nil,
 		theme = UI:ApplyStyle({ accent = ACCENT }, db.style, UI:Look(db)), accent = ACCENT, db = db, posKey = "optPos",
