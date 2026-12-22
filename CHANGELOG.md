@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rebuff for every class: druid Omen of Clarity, priest Fear Ward / Touch of Weakness / Shadowguard (off), mage armor (any counts) and Dampen / Amplify Magic (off), warlock Soul Link, shaman weapon imbue (any temporary enchant on the main hand counts), hunter aspect (any counts) and rogue poisons on main and off hand (the first poison in your bags; the click uses it on the weapon).
+- Short command /pf opens the addon (next to the long one).
 - Rebuff for paladins: a blessing on yourself (any blessing counts; cast is Sanctuary or Kings when talented, else Might or Wisdom), an aura (Devotion when none is up) and Righteous Fury (off by default, for tanks).
 - Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).
 - Settings: the options of a section are centred from top to bottom; with one column also from left to right.

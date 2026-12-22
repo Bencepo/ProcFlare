@@ -1481,6 +1481,7 @@ end
 
 SLASH_PROCFLARE1 = "/procflare"
 SLASH_PROCFLARE2 = "/pfl"
+SLASH_PROCFLARE3 = "/pf"
 SlashCmdList.PROCFLARE = function(msg)
 	if not db then return end
 	msg = strtrim(msg or ""):lower()

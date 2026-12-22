@@ -31,28 +31,48 @@ local BUFFS = {
 	DRUID = {
 		{ id = 1126, group = 21849, scope = "group", on = true, dur = 1800, gdur = 3600 }, -- Mark / Gift of the Wild
 		{ id = 467, scope = "self", on = true, dur = 600 },                                -- Thorns
+		{ id = 16864, scope = "self", on = true, dur = 600 },                              -- Omen of Clarity (talent)
 	},
 	PRIEST = {
 		{ id = 1243, group = 21562, scope = "group", on = true, dur = 1800, gdur = 3600 }, -- Power Word / Prayer of Fortitude
 		{ id = 14752, group = 27681, scope = "group", manaOnly = true, on = true, dur = 1800, gdur = 3600 }, -- Divine Spirit
 		{ id = 976, group = 27683, scope = "group", on = false, dur = 600, gdur = 1200 },  -- Shadow Protection
 		{ id = 588, scope = "self", on = true, dur = 600 },                                -- Inner Fire
+		{ id = 6346, scope = "group", on = false, dur = 600 },                             -- Fear Ward (dwarves)
+		{ id = 2652, scope = "self", on = false, dur = 600 },                              -- Touch of Weakness (undead)
+		{ id = 18137, scope = "self", on = false, dur = 600 },                             -- Shadowguard (trolls)
 	},
 	MAGE = {
 		{ id = 1459, group = 23028, scope = "group", manaOnly = true, on = true, dur = 1800, gdur = 3600 }, -- Arcane Intellect / Brilliance
-		{ id = 7302, alts = { 168, 6117 }, scope = "self", on = true },             -- Ice / Frost / Mage Armor
+		{ id = 7302, alts = { 168, 6117 }, scope = "self", on = true, label = "Armor" }, -- Ice / Frost / Mage Armor
+		{ id = 604, alts = { 1008 }, scope = "group", on = false, dur = 600, label = "Dampen / Amplify Magic" },
 	},
 	WARLOCK = {
-		{ id = 706, alts = { 687 }, scope = "self", on = true },                    -- Demon Armor / Demon Skin
+		{ id = 706, alts = { 687 }, scope = "self", on = true, label = "Demon Armor" }, -- Demon Armor / Demon Skin
+		{ id = 19028, scope = "self", on = true },                                  -- Soul Link (talent)
 	},
 	SHAMAN = {
 		{ id = 324, scope = "self", on = false, dur = 600 },                        -- Lightning Shield
+		-- any temporary enchant on the main hand counts; cast is the first imbue you know
+		{ id = 8232, alts = { 8024, 8033, 8017 }, weapon = 16, scope = "self", on = true, label = "Weapon imbue" },
 	},
 	HUNTER = {
 		{ id = 19506, scope = "self", on = true },                                  -- Trueshot Aura
+		-- any aspect counts; cast is Aspect of the Hawk, else Monkey
+		{ id = 13165, alts = { 13163, 20043, 13161, 13159, 5118 }, scope = "self", on = true, label = "Aspect" },
 	},
 	WARRIOR = {
 		{ id = 6673, scope = "self", on = false, dur = 120 },                       -- Battle Shout
+	},
+	ROGUE = {
+		-- poisons are items: any temporary enchant on the weapon counts; cast is the first poison
+		-- in your bags (main hand: Instant first, off hand: Deadly first)
+		{ id = "poisonMH", weapon = 16, scope = "self", on = true, label = "Poison main hand",
+			items = { 8928, 8927, 8926, 6950, 6949, 6947, 20844, 8985, 8984, 2893, 2892,
+				10922, 10921, 10920, 10918, 9186, 6951, 5237, 3776, 3775 } },
+		{ id = "poisonOH", weapon = 17, scope = "self", on = true, label = "Poison off hand",
+			items = { 20844, 8985, 8984, 2893, 2892, 8928, 8927, 8926, 6950, 6949, 6947,
+				10922, 10921, 10920, 10918, 9186, 6951, 5237, 3776, 3775 } },
 	},
 	PALADIN = {
 		-- any blessing on you counts (also one from another paladin or a greater one); cast is the
@@ -154,6 +174,17 @@ local function buildEntries()
 	wipe(entries)
 	wipe(knownCache)
 	for _, def in ipairs(BUFFS[CLASS] or {}) do
+		if def.items then
+			-- a poison: the first one in the bags
+			for _, item in ipairs(def.items) do
+				if (C_Item.GetItemCount(item) or 0) > 0 then
+					local n = C_Item.GetItemNameByID(item) or ("item:" .. item)
+					entries[#entries + 1] = { def = def, k = #entries + 1, cast = n, item = item,
+						icon = C_Item.GetItemIconByID(item), names = {}, ids = {} }
+					break
+				end
+			end
+		else
 		local names, cast, icon = {}, nil, nil
 		local ids = { def.id }
 		for _, a in ipairs(def.alts or {}) do ids[#ids + 1] = a end
@@ -181,6 +212,7 @@ local function buildEntries()
 			entries[#entries + 1] = { def = def, k = #entries + 1, cast = cast, castIsBase = (cast == spellName(def.id)),
 				icon = icon, names = names, ids = all, groupCast = groupCast, groupName = groupName,
 				groupIcon = groupCast and spellIcon(def.group) }
+		end
 		end
 	end
 end
@@ -252,6 +284,32 @@ local function leftOf(a, now)
 	return exp - now
 end
 
+-- Weapon buffs (imbues, poisons): a temporary enchant on the slot. No weapon there, or
+-- the game hides the answer: nothing to do.
+local function hasWeapon(slot)
+	local id = GetInventoryItemID("player", slot)
+	if not id or issecret(id) then return false end
+	local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(id)
+	return classID == 2
+end
+local function weaponScan()
+	local ok, mh, mhExp, _, _, oh, ohExp = pcall(GetWeaponEnchantInfo)
+	for k, e in ipairs(entries) do
+		local slot = e.def.weapon
+		if slot then
+			local has, exp = mh, mhExp
+			if slot == 17 then has, exp = oh, ohExp end
+			if not ok or issecret(has) or issecret(exp) or not hasWeapon(slot) then
+				found[k] = huge
+			elseif has then
+				found[k] = (exp or 0) / 1000
+			else
+				found[k] = nil
+			end
+		end
+	end
+end
+
 -- Fills found for one unit. Returns true when the buff list was hidden.
 local function scanUnit(unit, now)
 	wipe(found)
@@ -270,10 +328,11 @@ local function scanUnit(unit, now)
 			end
 		end
 	end
+	if unit == "player" then weaponScan() end
 	if hidden then
 		local mem = memory[keyOf(unit)]
 		for k, e in ipairs(entries) do
-			if not found[k] then
+			if not found[k] and not e.def.weapon then
 				local ok, a = pcall(lookupAura, unit, e)
 				if ok and a then
 					local ok2, left = pcall(leftOf, a, now)
@@ -543,6 +602,12 @@ btn:SetScript("PreClick", function(self)
 	local r = evaluate()
 	if r.spell then
 		lastButton = { key = keyOf(r.unit), spell = r.spell, at = GetTime() }
+		if r.entry.item then
+			-- a poison: use it, then the weapon slot
+			self:SetAttribute("type", "macro")
+			self:SetAttribute("macrotext", "/use item:" .. r.entry.item .. "\n/use " .. r.entry.def.weapon)
+			return
+		end
 		self:SetAttribute("type", "spell")
 		self:SetAttribute("spell", r.spell)
 		self:SetAttribute("unit", r.unit)
@@ -733,6 +798,13 @@ events:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
 		wipe(sent) -- casts that never succeeded
 		buildEntries()
 		queue()
+	elseif event == "BAG_UPDATE_DELAYED" then
+		if CLASS ~= "ROGUE" then return end
+		buildEntries()
+		queue()
+	elseif event == "UNIT_INVENTORY_CHANGED" then
+		if unit ~= "player" or InCombatLockdown() then return end
+		queue()
 	elseif event == "SPELLS_CHANGED" then
 		buildEntries()
 		queue()
@@ -764,7 +836,8 @@ function ns.RebuffInit(saved, prefix)
 	applyLayout()
 	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "GROUP_ROSTER_UPDATE", "ZONE_CHANGED_NEW_AREA",
 		"PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "UNIT_AURA", "LEARNED_SPELL_IN_TAB",
-		"PLAYER_DEAD", "PLAYER_UNGHOST", "PLAYER_ALIVE", "UI_ERROR_MESSAGE" }) do
+		"PLAYER_DEAD", "PLAYER_UNGHOST", "PLAYER_ALIVE", "UI_ERROR_MESSAGE", "BAG_UPDATE_DELAYED",
+		"UNIT_INVENTORY_CHANGED" }) do
 		pcall(events.RegisterEvent, events, e)
 	end
 	pcall(events.RegisterUnitEvent, events, "UNIT_SPELLCAST_SENT", "player")
@@ -879,7 +952,7 @@ function ns.RebuffOptions(window, L, R)
 	local row = y - 184
 	for i, def in ipairs(defs) do
 		local x = (i % 2 == 1) and L or R
-		local name = def.label or spellName(def.id) or ("Spell " .. def.id)
+		local name = def.label or spellName(def.id) or ("Spell " .. tostring(def.id))
 		local scope = def.scope == "group" and "you and your group" or "only you"
 		win:Check(x, row, name, "Check " .. name .. " (" .. scope .. ").",
 			function() return isOn(def) end,
