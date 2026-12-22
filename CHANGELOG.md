@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Rebuff in groups: only your own blessing counts (another paladin's does not hide a missing one), and yours is always one the player does not have yet. Paladins bless the whole group, each player with a fitting blessing (Kings when talented, else Might for warriors and rogues, Wisdom for the rest); druids keep Thorns up on the warriors of the group too.
-- Appearance > window look: opacity of the addon's windows and background colour (apply at once; the settings window stays solid) and an accent colour of your own (applies after a reload), with Reset look.
+- Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.
 - Rebuff for every class: druid Omen of Clarity, priest Fear Ward / Touch of Weakness / Shadowguard (off), mage armor (any counts) and Dampen / Amplify Magic (off), warlock Soul Link, shaman weapon imbue (any temporary enchant on the main hand counts), hunter aspect (any counts) and rogue poisons on main and off hand (the first poison in your bags; the click uses it on the weapon).
 - Short command /pf opens the addon (next to the long one).
 - Rebuff for paladins: a blessing on yourself (any blessing counts; cast is Sanctuary or Kings when talented, else Might or Wisdom), an aura (Devotion when none is up) and Righteous Fury (off by default, for tanks).
