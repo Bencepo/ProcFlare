@@ -34,8 +34,8 @@ local _, CLASS = UnitClass("player")
 local BUFFS = {
 	DRUID = {
 		{ id = 1126, group = 21849, scope = "group", on = true, dur = 1800, gdur = 3600 }, -- Mark / Gift of the Wild
-		-- Thorns: you and the warriors of your group (the tanks)
-		{ id = 467, scope = "group", onlyClasses = { WARRIOR = true }, on = true, dur = 600 }, -- Thorns
+		-- Thorns: you and the players marked as tank in your group or raid, whatever their class
+		{ id = 467, scope = "group", tanksOnly = true, on = true, dur = 600 }, -- Thorns
 	},
 	PRIEST = {
 		{ id = 1243, group = 21562, scope = "group", on = true, dur = 1800, gdur = 3600 }, -- Power Word / Prayer of Fortitude
@@ -466,6 +466,19 @@ local function active()
 	return db.rebuffSolo
 end
 
+-- A tank: the group role Tank, or Main Tank in a raid. Hidden answers count as no.
+local function isTank(unit)
+	if UnitGroupRolesAssigned then
+		local ok, role = pcall(UnitGroupRolesAssigned, unit)
+		if ok and readable(role) and role == "TANK" then return true end
+	end
+	if GetPartyAssignment then
+		local ok, mt = pcall(GetPartyAssignment, "MAINTANK", unit)
+		if ok and readable(mt) and mt then return true end
+	end
+	return false
+end
+
 local missing = {}   -- entry index -> units missing it
 local subCount = {}
 local result = {}    -- spell, unit, icon, entry, total
@@ -536,7 +549,8 @@ local function evaluate()
 			for k, e in ipairs(entries) do
 				if enabled(e) and (isPlayer or e.def.scope == "group")
 					and not (e.def.manaOnly and NO_MANA[uclass])
-					and (isPlayer or not e.def.onlyClasses or e.def.onlyClasses[uclass]) then
+					and (isPlayer or not e.def.onlyClasses or e.def.onlyClasses[uclass])
+					and (isPlayer or not e.def.tanksOnly or isTank(unit)) then
 					local left = found[k]
 					if left == nil or left < limit then
 						local list = missing[k]
@@ -1012,7 +1026,7 @@ function ns.RebuffOptions(window, L, R)
 	for i, def in ipairs(defs) do
 		local x = (i % 2 == 1) and L or R
 		local name = def.label or spellName(def.id) or ("Spell " .. tostring(def.id))
-		local scope = def.scope == "group" and "you and your group" or "only you"
+		local scope = def.tanksOnly and "you and the tanks of your group" or (def.scope == "group" and "you and your group" or "only you")
 		win:Check(x, row, name, "Check " .. name .. " (" .. scope .. ").",
 			function() return isOn(def) end,
 			function(v) db.rebuffOn[def.id] = v; ns.RebuffRefresh() end)
