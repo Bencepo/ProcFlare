@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fix: switching on "Procs on the target" or "Other procs" no longer alerts at once for your debuffs already on the target.
+- Fix: Rebuff can no longer run into a Lua error when the game hides whether a blessing on a player is yours; it then counts as yours, as when the caster is hidden.
+- An accent colour of your own (Appearance > window look) also colours the frame of the rebuff icon, like its glow.
+- Fix: after a /reload in combat the rebuff icon shows again once the fight is over; a size changed in combat applies then too.
+- Fix: with a rebuff icon size other than 100 % the icon stays where you drop it after Shift-drag (it jumped away), and a new size keeps it centred on the same spot.
+- Fix: the "Move icons" tile in the open window switches to "Done moving" and back also when move mode is started with /pfl move or Shift-click on the minimap button.
+- Fix: in "Move icons" the big icon no longer disappears when a buff on you changes.
+- Options > AddOns > ProcFlare > Open: the game's options stay open behind the ProcFlare window. Closing them from the addon tainted the game's panels (blocked actions afterwards).
 - The logo in the game (header of the windows) is round now, without the dark square corners, so it fits every background colour.
 - Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
 - Shared settings window (BencepoUI 21): the colour boxes of the window look (background and accent colour) open a small colour picker in the addon's look, with 16 presets and a hex field, instead of the game's. The prompt to reload after a style or accent change is a small window in the same look.

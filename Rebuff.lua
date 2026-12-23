@@ -360,7 +360,9 @@ local function scanUnit(unit, now)
 			for k, e in ipairs(entries) do
 				if a.name and e.names[a.name] then
 					local src = a.sourceUnit
-					if e.def.own and readable(src) and not UnitIsUnit(src --[[@as string]], "player") then
+					-- "is this unit me?" can be secret too: then the blessing counts as yours
+					local mine = e.def.own and readable(src) and UnitIsUnit(src --[[@as string]], "player")
+					if e.def.own and readable(src) and readable(mine) and not mine then
 						-- another paladin's blessing: not yours, but yours must be a different one
 						others[a.name] = true
 					else
@@ -612,10 +614,12 @@ fade:SetDuration(0.8)
 
 local function applyLayout()
 	if not db or InCombatLockdown() then return end
-	btn:SetScale((db.rebuffScale or 100) / 100)
+	local s = (db.rebuffScale or 100) / 100
+	btn:SetScale(s)
 	btn:ClearAllPoints()
+	-- rebuffPos is in UIParent units; point offsets count in the icon's own (scaled) units
 	local p = db.rebuffPos
-	if p then btn:SetPoint(p[1], UIParent, p[1], p[2], p[3]) else btn:SetPoint("CENTER", UIParent, "CENTER", 0, -180) end
+	if p then btn:SetPoint(p[1], UIParent, p[1], p[2] / s, p[3] / s) else btn:SetPoint("CENTER", UIParent, "CENTER", 0, -180) end
 end
 
 local function short(unit)
@@ -634,6 +638,8 @@ local function skin()
 	border:ClearAllPoints()
 	border:SetPoint("TOPLEFT", -1, 1)
 	border:SetPoint("BOTTOMRIGHT", 1, -1)
+	-- the theme's accent, with an accent colour of your own (Appearance > window look)
+	border:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
 	local glow = btn:CreateTexture(nil, "BACKGROUND", nil, -2)
 	glow:SetTexture(ns.UI:Art("ProcFlare") .. "glow")
 	glow:SetBlendMode("ADD")
@@ -865,6 +871,10 @@ events:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
 			pulse:Stop()
 			btn:Hide()
 		end
+	elseif event == "PLAYER_REGEN_ENABLED" then
+		-- size and place wait for the end of combat (a /reload or a settings change in combat)
+		applyLayout()
+		queue()
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		-- unit = isInitialLogin, a2 = isReloadingUi: a reload keeps what is known
 		if not a2 then wipe(memory) end -- new battleground or zone: nothing known

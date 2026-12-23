@@ -589,7 +589,8 @@ local function hideCC()
 	cc.time:SetText("")
 	cc.count:SetText("")
 	pulse:Stop()
-	cc:Hide()
+	-- move mode keeps the big icon as the handle to drag (setMoving hides it when done)
+	if not moving then cc:Hide() end
 end
 
 local function drawProcs()
@@ -938,7 +939,8 @@ local function scanTarget(now)
 	local tPresent = tPresentBuf
 	wipe(tPresent)
 	local tHidden = false
-	if db.procs and db.targetProcs and UnitExists("target") then
+	local watching = db.procs and db.targetProcs and UnitExists("target")
+	if watching then
 		for j = 1, 40 do
 			local a = readAura("target", j, "HARMFUL|PLAYER")
 			if a == nil then break end
@@ -979,7 +981,8 @@ local function scanTarget(now)
 		for id, a in pairs(knownTarget) do if not tPresent[id] then tPresent[id] = a end end
 	end
 	knownTarget, tPresentBuf = tPresent, knownTarget
-	targetBaseline = false
+	-- while not watching nothing is learnt: the first scan after switching on only learns
+	targetBaseline = not watching
 	return changed
 end
 
@@ -1144,6 +1147,8 @@ local function setMoving(on)
 		if not ccState then cc:Hide() end
 		drawProcs()
 	end
+	-- the "Move icons" tile follows /pfl move, the minimap button and Done (ns.win: set by buildWindow)
+	if ns.win then ns.win:Refresh() end
 end
 
 doneButton = CreateFrame("Button", nil, anchor, "UIPanelButtonTemplate")
@@ -1353,7 +1358,7 @@ local function buildWindow()
 		{ "list", "Seen procs", showSeenProcs, "Every proc ProcFlare has seen with its spell ID, ready to copy." },
 	}, 54)
 	win:OnRefresh(function() tiles[2]:SetText(moving and "Done moving" or "Move icons") end)
-	doneButton:HookScript("OnClick", function() win:Refresh() end)
+	ns.win = win
 	top:Text(2, -64, "Muting: click \"Move icons\", then right-click a proc. Open this window with /pfl menu.", 490)
 
 	-- collapsible sections, all closed at first
@@ -1445,7 +1450,8 @@ local function registerSettings()
 	local category, layoutCat = Settings.RegisterVerticalLayoutCategory(ADDON)
 	if layoutCat and CreateSettingsButtonInitializer then
 		layoutCat:AddInitializer(CreateSettingsButtonInitializer("ProcFlare has its own window", "Open", function()
-			if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
+			-- the game's options stay open under it: HideUIPanel from addon code taints the game's
+			-- panels (as closing the auction house did, BencepoUI minor 14)
 			local w = ensureWindow()
 			if w then w:Show() end
 		end, "Opens the ProcFlare window. It can be dragged anywhere and stays open while you play.", true))
