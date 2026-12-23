@@ -1077,7 +1077,10 @@ local function preview()
 	for j = #procs, 1, -1 do
 		if procs[j].preview then tremove(procs, j) end
 	end
-	showCC({ auraInstanceID = -1, expirationTime = now + 15, applications = 1, icon = spellIcon(BIG_PROC.id) }, true)
+	-- classes without a big proc (warrior, rogue, hunter, paladin, priest) see only the small one
+	if HAS_BIG then
+		showCC({ auraInstanceID = -1, expirationTime = now + 15, applications = 1, icon = spellIcon(BIG_PROC.id) }, true)
+	end
 	pushProc({ id = -2, spellId = PREVIEW_PROC, icon = spellIcon(PREVIEW_PROC), expires = now + 15, preview = true })
 	drawProcs()
 	if not moving then slots[1].pop:Play() end
@@ -1364,7 +1367,8 @@ local function buildWindow()
 	-- always visible: what you do most
 	local top = win:Banner(86)
 	local _, tiles = top:Tiles(0, 0, 496, 4, {
-		{ "play", "Preview", preview, "Shows Clearcasting and a weapon proc for 6 seconds, with sounds." },
+		{ "play", "Preview", preview, HAS_BIG and "Shows " .. BIG_PROC.label .. " and a weapon proc for 6 seconds, with sounds."
+			or "Shows a weapon proc for 6 seconds, with its sound." },
 		{ "move", "Move icons", function() setMoving(not moving) end,
 			"Drag the icons where you want them. Your recent procs are shown: right-click one to mute or unmute it." },
 		{ "sound", "Unmute all", function() wipe(db.muted); refreshMoveMode() end, "Alerts for every proc again." },
@@ -1375,22 +1379,27 @@ local function buildWindow()
 	top:Text(2, -64, "Muting: click \"Move icons\", then right-click a proc. Open this window with /pfl menu.", 490)
 
 	-- collapsible sections, all closed at first
-	local sec = win:Section("alerts", "Alerts", 146, "bell")
-	sec:Check(L, -8, BIG_PROC.label .. " alert", "Big pulsing icon while " .. BIG_PROC.label
-		.. " is up (Clearcasting for druids, mages and shamans, Shadow Trance from Nightfall for warlocks).",
-		opt("clearcasting", function() pcall(scan, true, false, false) end))
-	sec:Check(L, -32, "Screen flash", "Short blue flash at the screen edges when Clearcasting procs.", opt("flash"))
-	sec:Check(L, -56, "Other procs", "Small icons with countdown for weapon, trinket and talent procs.", opt("procs"))
-	sec:Check(L, -80, "Procs on the target", "Debuffs your weapon or talents put on your target, e.g. Icy Chill or Spell Vulnerability.",
+	-- the big proc's options only for the classes that have one (BIG): without them the left rows move
+	-- up two places and the sliders one (under the right column's three rows)
+	local up = HAS_BIG and 0 or 48
+	local sec = win:Section("alerts", "Alerts", HAS_BIG and 146 or 122, "bell")
+	if HAS_BIG then
+		sec:Check(L, -8, BIG_PROC.label .. " alert", "Big pulsing icon while " .. BIG_PROC.label
+			.. " is up (Clearcasting for druids, mages and shamans, Shadow Trance from Nightfall for warlocks).",
+			opt("clearcasting", function() pcall(scan, true, false, false) end))
+		sec:Check(L, -32, "Screen flash", "Short blue flash at the screen edges when Clearcasting procs.", opt("flash"))
+	end
+	sec:Check(L, -56 + up, "Other procs", "Small icons with countdown for weapon, trinket and talent procs.", opt("procs"))
+	sec:Check(L, -80 + up, "Procs on the target", "Debuffs your weapon or talents put on your target, e.g. Icy Chill or Spell Vulnerability.",
 		opt("targetProcs", function() pcall(scan, false, true, false) end))
 	sec:Check(R, -8, "Only my own procs", "Ignore short buffs other players put on you.", opt("onlyMine"))
 	sec:Check(R, -32, "Reactive abilities", "Overpower and Revenge (warrior), Riposte (rogue), Mongoose Bite and Counterattack (hunter): "
 		.. "shown for the few seconds after a dodge, parry or block opens them. Only your class's ones. Works without \"Other procs\".", opt("reactive", function() pcall(scan, false, false, true) end))
 	sec:Check(R, -56, "Minimap button", "Show the ProcFlare button at the minimap.", opt("showMinimap", applyMinimap))
-	sec:Slider(L, -108, "Longest proc", 5, 120, 5, function() return db.maxDuration end,
+	sec:Slider(L, -108 + (HAS_BIG and 0 or 24), "Longest proc", 5, 120, 5, function() return db.maxDuration end,
 		function(v) db.maxDuration = v end, "Buffs up to this many seconds count as procs.", 170,
 		function(v) return v .. " s" end)
-	sec:Slider(R, -108, "Size", 50, 200, 10, function() return db.scale end,
+	sec:Slider(R, -108 + (HAS_BIG and 0 or 24), "Size", 50, 200, 10, function() return db.scale end,
 		function(v) db.scale = v; layout() end, "Size of the icons in percent.", 170,
 		function(v) return v .. " %" end)
 
@@ -1406,22 +1415,28 @@ local function buildWindow()
 	local packItems = {}
 	for i, p in ipairs(PACKS) do packItems[#packItems + 1] = { i, p.name } end
 	local soundTip = " Your own sounds: SharedMedia addons add theirs to the list. The mouse wheel scrolls it."
-	sec = win:Section("sound", "Sound", 140, "sound")
+	-- without a big proc: no Clearcasting sound; the proc sound moves up, the volume beside the channel,
+	-- and changes play the proc sound
+	local function testSound() return HAS_BIG and db.ccSound or db.procSound end
+	sec = win:Section("sound", "Sound", HAS_BIG and 140 or 96, "sound")
 	sec:Dropdown(L, -6, "Sound pack", 220, packItems, function() return db.pack or 1 end, function(v)
 		local p = PACKS[v]
 		if not p then return end
 		db.pack, db.ccSound, db.procSound = v, p.cc, p.proc
-		playSound(p.cc, true)
-	end, "Melee: drums, horns and steel. Caster: arcane, frost and fire. Sets both sounds below; each can still be changed.")
-	sec:Dropdown(R, -6, "Clearcasting sound", 220, soundItems, function() return db.ccSound end,
-		function(v) db.ccSound = v; playSound(v, true) end, "Sound when Clearcasting procs." .. soundTip)
+		playSound(testSound(), true)
+	end, "Melee: drums, horns and steel. Caster: arcane, frost and fire. "
+		.. (HAS_BIG and "Sets both sounds below; each can still be changed." or "Sets the proc sound; it can still be changed."))
+	if HAS_BIG then
+		sec:Dropdown(R, -6, "Clearcasting sound", 220, soundItems, function() return db.ccSound end,
+			function(v) db.ccSound = v; playSound(v, true) end, "Sound when Clearcasting procs." .. soundTip)
+	end
 	sec:Dropdown(L, -52, "Sound channel", 220, CHANNELS, function() return db.channel end,
-		function(v) db.channel = v; playSound(db.ccSound, true) end,
+		function(v) db.channel = v; playSound(testSound(), true) end,
 		"Which of the game's volume sliders (System > Audio) controls ProcFlare's sounds.")
-	sec:Dropdown(R, -52, "Proc sound", 220, soundItems, function() return db.procSound end,
+	sec:Dropdown(R, HAS_BIG and -52 or -6, "Proc sound", 220, soundItems, function() return db.procSound end,
 		function(v) db.procSound = v; playSound(v, true) end, "Sound when another proc fires." .. soundTip)
-	sec:Slider(L, -100, "Volume", 25, 100, 25, function() return db.volume end,
-		function(v) db.volume = v; playSound(db.ccSound, true) end,
+	sec:Slider(HAS_BIG and L or R, HAS_BIG and -100 or -52, "Volume", 25, 100, 25, function() return db.volume end,
+		function(v) db.volume = v; playSound(testSound(), true) end,
 		"Volume of ProcFlare's own sounds. The game's volume slider for the sound channel applies on top.", 170,
 		function(v) return v .. " %" end)
 

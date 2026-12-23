@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Warriors, rogues, hunters, paladins and priests (no Clearcasting-like proc) no longer see the Clearcasting alert, Screen flash and Clearcasting sound options; Preview shows them only the small proc icon with the proc sound.
 - "Move icons" (and /pfl move, Shift-click on the minimap button, or the new "Move icon" button under Rebuff) also shows the rebuff icon, dimmed, when no buff is missing, so you can drag it without Shift until Done. Clicking it then casts nothing. Out of combat only: in a fight it hides and comes back afterwards.
 - Alerts > Size keeps the proc icons centred on their spot instead of moving them across the screen. Your saved position is taken over once, at the same place.
 - Rebuff uses less CPU in raids and battlegrounds: it checks the group at most twice a second (buff changes show up to 0.3 s later than before).
