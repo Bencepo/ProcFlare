@@ -179,14 +179,9 @@ anchor:SetMovable(true)
 anchor:SetClampedToScreen(true)
 anchor:RegisterForDrag("LeftButton")
 anchor:SetScript("OnDragStart", anchor.StartMoving)
--- The centre in UIParent units (2.0): a new Size keeps the icons centred on their spot.
 anchor:SetScript("OnDragStop", function(self)
 	self:StopMovingOrSizing()
-	local x, y = self:GetCenter()
-	local ux, uy = UIParent:GetCenter()
-	local s = self:GetScale()
-	db.anchorPos = { x * s - ux, y * s - uy }
-	db.point = nil
+	ns.AnchorMoved(true)
 end)
 
 local moveBg = anchor:CreateTexture(nil, "BACKGROUND")
@@ -297,6 +292,10 @@ for i = 1, MAX_PROCS do
 	f:SetScript("OnMouseUp", function(self, button)
 		if button == "RightButton" then toggleMute(self.spellId) end
 	end)
+	-- in move mode and Edit Mode the small icons drag the whole row too
+	f:RegisterForDrag("LeftButton")
+	f:SetScript("OnDragStart", function() ns.DragAnchor(true) end)
+	f:SetScript("OnDragStop", function() ns.DragAnchor(false) end)
 	f:SetScript("OnEnter", function(self)
 		if not self.spellId then return end
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -334,6 +333,37 @@ local function layout()
 	p = db.anchorPos
 	-- point offsets count in the anchor's own (scaled) units
 	anchor:SetPoint("CENTER", UIParent, "CENTER", p[1] / s, p[2] / s)
+end
+
+-- After a drag (move mode, Edit Mode, the small icons): with Edit Mode's Snap on snapped like in
+-- Edit Mode (snap: not yet done), then saved as the centre in UIParent units (2.0: a new Size
+-- keeps the icons centred on their spot).
+function ns.AnchorMoved(snap)
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if snap and UI and UI.Snap then UI:Snap(anchor) end
+	local x, y = anchor:GetCenter()
+	local ux, uy = UIParent:GetCenter()
+	local s = anchor:GetScale()
+	db.anchorPos = { x * s - ux, y * s - uy }
+	db.point = nil
+	layout()
+end
+
+-- A drag by one of the small icons: through Edit Mode's mover while it shows, else in move mode.
+function ns.DragAnchor(start)
+	local h = ns.anchorEdit
+	if h and h:Shown() then
+		if start then h:StartDrag() else h:StopDrag() end
+	elseif start then
+		if moving and not InCombatLockdown() then
+			ns.anchorDrag = true
+			anchor:StartMoving()
+		end
+	elseif ns.anchorDrag then
+		ns.anchorDrag = nil
+		anchor:StopMovingOrSizing()
+		ns.AnchorMoved(true)
+	end
 end
 
 -- The logo look of the Bencepo menus for the alerts (Appearance "Blizzard (game look)" keeps the
@@ -406,6 +436,9 @@ local function buildCounter()
 	f:SetScript("OnDragStart", f.StartMoving)
 	f:SetScript("OnDragStop", function(self)
 		self:StopMovingOrSizing()
+		-- with Edit Mode's Snap on it snaps like in Edit Mode (grid, screen, other frames)
+		local UI = LibStub and LibStub("BencepoUI-1.0", true)
+		if UI and UI.Snap then UI:Snap(self) end
 		local point, _, rel, x, y = self:GetPoint()
 		db.counterPos = { point, rel, x, y }
 	end)
@@ -475,6 +508,16 @@ local function buildCounter()
 	end)
 	f:SetScript("OnLeave", hideTooltip)
 	counterFrame = f
+	-- the game's Edit Mode: placed with BencepoUI's mover while the counter is on
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if UI and UI.EditMode then
+		UI:EditMode(f, { addon = ADDON, label = "ProcFlare counter", theme = ns.T,
+			onEnter = function() return db.counter and true or false end,
+			onMoved = function(self)
+				local point, _, rel, x, y = self:GetPoint()
+				db.counterPos = { point, rel, x, y }
+			end })
+	end
 end
 
 local counterIds, counterList, counterPool = {}, {}, {}
@@ -1097,7 +1140,7 @@ local function addMoveEntry(n, id, t)
 		e = {}
 		movePool[n] = e
 	end
-	e.id, e.t = id, t
+	e.id, e.t, e.sample = id, t, nil
 	moveList[n] = e
 end
 local function sortMoveByTime(a, b) return a.t > b.t end
@@ -1121,15 +1164,21 @@ refreshMoveMode = function()
 		addMoveEntry(1, PREVIEW_PROC, 0)
 		count = 1
 	end
+	-- samples up to three icons, so the row has something to grab
+	while count < 3 do
+		count = count + 1
+		addMoveEntry(count, PREVIEW_PROC, -1)
+		moveList[count].sample = true
+	end
 	local n = min(count, MAX_PROCS)
 	for i = 1, MAX_PROCS do
 		local f, e = slots[i], moveList[i]
 		if e then
-			f.spellId = e.id
+			f.spellId = not e.sample and e.id or nil -- a sample cannot be muted
 			f.icon:SetTexture(spellIcon(e.id))
-			f.icon:SetDesaturated(db.muted[e.id] and true or false)
-			f.time:SetText(db.muted[e.id] and "|cffff4040muted|r" or "")
-			f.name:SetText(spellName(e.id) or "")
+			f.icon:SetDesaturated(e.sample or db.muted[e.id] and true or false)
+			f.time:SetText(not e.sample and db.muted[e.id] and "|cffff4040muted|r" or "")
+			f.name:SetText(e.sample and "sample" or spellName(e.id) or "")
 			f:ClearAllPoints()
 			f:SetPoint("TOP", anchor, "BOTTOM", (i - (n + 1) / 2) * 76, -30)
 			f:EnableMouse(true)
@@ -1172,6 +1221,33 @@ doneButton:SetText("Done")
 doneButton:SetScript("OnClick", function() setMoving(false) end)
 ns.ToggleMove = function() setMoving(not moving) end -- for Rebuff's "Move icon" button
 doneButton:Hide()
+
+-- The game's Edit Mode: the icons show as in move mode (the rebuff icon too, Rebuff.lua) and are
+-- placed with BencepoUI's mover like the game's own frames: drag, snap, size. Move mode
+-- (/pfl move, Shift-click on the minimap button, "Move icon") stays as it was.
+function ns.EditModeInit()
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.EditMode) then return end
+	local wasMoving = false
+	ns.anchorEdit = UI:EditMode(anchor, { addon = ADDON, theme = ns.T, pad = { 6, 6, 6, 60 },
+		onEnter = function()
+			wasMoving = moving
+			setMoving(true)
+			-- the mover has the name and the look of Edit Mode: no own frame, text or Done
+			doneButton:Hide()
+			moveBg:Hide()
+			moveText:Hide()
+		end,
+		onExit = function() setMoving(wasMoving) end,
+		onMoved = function() ns.AnchorMoved(false) end,
+		sliders = { { "Size", 50, 200, 10, function() return db.scale end,
+			function(v)
+				db.scale = v
+				layout()
+				if ns.win then ns.win:Refresh() end
+			end, function(v) return v .. " %" end, "Size of the icons in percent." } } })
+	if ns.RebuffEditMode then ns.RebuffEditMode() end
+end
 
 ---------------------------------------------------------------- options window, minimap button
 local LDBIcon
@@ -1610,6 +1686,7 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 		pcall(ns.SkinAlerts)
 		drawCounter()
 		if ns.RebuffInit then ns.RebuffInit(db, PREFIX) end
+		pcall(ns.EditModeInit)
 		registerSettings()
 		registerMinimap()
 		self:RegisterUnitEvent("UNIT_AURA", "player", "target")

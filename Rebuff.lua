@@ -740,6 +740,9 @@ btn:SetScript("OnDragStart", function(self)
 end)
 btn:SetScript("OnDragStop", function(self)
 	self:StopMovingOrSizing()
+	-- with Edit Mode's Snap on it snaps like in Edit Mode (grid, screen, other frames)
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if UI and UI.Snap and not InCombatLockdown() then UI:Snap(self) end
 	local x, y = self:GetCenter()
 	local ux, uy = UIParent:GetCenter()
 	local s = self:GetScale()
@@ -1036,6 +1039,28 @@ function ns.RebuffMove(on)
 	if not db or InCombatLockdown() then return end
 	if moveMode then btn:SetAttribute("type", nil) end
 	draw()
+end
+
+-- The game's Edit Mode: the icon shows as in move mode (ProcFlare's EditModeInit turns move mode
+-- on), also with no buff missing, and is placed with BencepoUI's mover. Out of combat only.
+function ns.RebuffEditMode()
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.EditMode) then return end
+	UI:EditMode(btn, { addon = "ProcFlare", label = "ProcFlare rebuff", theme = ns.T,
+		onEnter = function() return db.rebuff and true or false end,
+		onMoved = function(self)
+			local x, y = self:GetCenter()
+			local ux, uy = UIParent:GetCenter()
+			local s = self:GetScale()
+			db.rebuffPos = { "CENTER", x * s - ux, y * s - uy }
+			applyLayout()
+		end,
+		sliders = { { "Icon size", 50, 200, 10, function() return db.rebuffScale or 100 end,
+			function(v)
+				db.rebuffScale = v
+				applyLayout()
+				if ns.win then ns.win:Refresh() end
+			end, function(v) return v .. " %" end, "Size of the rebuff icon in percent." } } })
 end
 
 function ns.RebuffToggle()

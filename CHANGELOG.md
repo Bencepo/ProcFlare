@@ -6,6 +6,9 @@ ProcFlare 2.0: a new look for the alerts and the settings window, Rebuff for eve
 
 ### New
 
+- Edit Mode (BencepoUI 27): the proc icons, the rebuff icon (also with no buff missing, #9) and the proc counter (when on) show in the game's Edit Mode with a mover each; drag them, with Snap on they snap to Edit Mode's grid and to other frames, and a click on the icons' mover opens a panel with their size. /pfl move, Shift-click on the minimap button and "Move icon" work as before.
+- Proc icons, rebuff icon and proc counter: with Edit Mode's Snap on (Esc > Edit Mode), they now also snap when you drag them outside Edit Mode: to the grid when it is switched on, the screen's edges and centre lines, and other frames.
+- Move mode and Edit Mode: the small proc icons drag the row too, not only the big Clearcasting icon. With fewer than three procs seen, grey sample icons fill the row up to three, so there is something to grab (they cannot be muted).
 - Rebuff for every class: druid Omen of Clarity, priest Fear Ward / Touch of Weakness / Shadowguard (off), mage armor (any counts) and Dampen / Amplify Magic (off), warlock Soul Link, shaman weapon imbue (any temporary enchant on the main hand counts), hunter aspect (any counts) and rogue poisons on main and off hand (the first poison in your bags; the click uses it on the weapon).
 - Rebuff for paladins: a blessing on yourself (any blessing counts; cast is Sanctuary or Kings when talented, else Might or Wisdom), an aura (Devotion when none is up) and Righteous Fury (off by default, for tanks).
 - Rebuff in groups: only your own blessing counts (another paladin's does not hide a missing one), and yours is always one the player does not have yet. Paladins bless the whole group, each player with a fitting blessing (Kings when talented, else Might for warriors and rogues, Wisdom for the rest); druids keep Thorns up on every player marked as tank in the group (role Tank or Main Tank), whatever the class.
