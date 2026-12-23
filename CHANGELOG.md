@@ -2,19 +2,36 @@
 
 ## Unreleased
 
-- Warriors, rogues, hunters, paladins and priests (no Clearcasting-like proc) no longer see the Clearcasting alert, Screen flash and Clearcasting sound options; Preview shows them only the small proc icon with the proc sound.
+ProcFlare 2.0: a new look for the alerts and the settings window, Rebuff for every class, a window look of your own, your own sounds, and fixes for taint and the rebuff icon.
+
+### New
+
+- Rebuff for every class: druid Omen of Clarity, priest Fear Ward / Touch of Weakness / Shadowguard (off), mage armor (any counts) and Dampen / Amplify Magic (off), warlock Soul Link, shaman weapon imbue (any temporary enchant on the main hand counts), hunter aspect (any counts) and rogue poisons on main and off hand (the first poison in your bags; the click uses it on the weapon).
+- Rebuff for paladins: a blessing on yourself (any blessing counts; cast is Sanctuary or Kings when talented, else Might or Wisdom), an aura (Devotion when none is up) and Righteous Fury (off by default, for tanks).
+- Rebuff in groups: only your own blessing counts (another paladin's does not hide a missing one), and yours is always one the player does not have yet. Paladins bless the whole group, each player with a fitting blessing (Kings when talented, else Might for warriors and rogues, Wisdom for the rest); druids keep Thorns up on every player marked as tank in the group (role Tank or Main Tank), whatever the class.
+- Rebuff checked against WoW Forever: blessings last 1 hour and Salvation, Sanctuary and the greater blessings of Salvation no longer count as your blessing (Kings for yourself, Might for warriors and rogues, Wisdom for the rest); Omen of Clarity is no longer checked; Fear Ward for every priest; warlocks keep a Firestone or Spellstone on the main hand and can keep Demonic Sacrifice up (off by default); shaman imbues and Battle Shout with their Forever durations.
 - "Move icons" (and /pfl move, Shift-click on the minimap button, or the new "Move icon" button under Rebuff) also shows the rebuff icon, dimmed, when no buff is missing, so you can drag it without Shift until Done. Clicking it then casts nothing. Out of combat only: in a fight it hides and comes back afterwards.
-- Alerts > Size keeps the proc icons centred on their spot instead of moving them across the screen. Your saved position is taken over once, at the same place.
 - Rebuff uses less CPU in raids and battlegrounds: it checks the group at most twice a second (buff changes show up to 0.3 s later than before).
-- Fix: switching on "Procs on the target" or "Other procs" no longer alerts at once for your debuffs already on the target.
-- Fix: Rebuff can no longer run into a Lua error when the game hides whether a blessing on a player is yours; it then counts as yours, as when the caster is hidden.
-- An accent colour of your own (Appearance > window look) also colours the frame of the rebuff icon, like its glow.
-- Fix: after a /reload in combat the rebuff icon shows again once the fight is over; a size changed in combat applies then too.
-- Fix: with a rebuff icon size other than 100 % the icon stays where you drop it after Shift-drag (it jumped away), and a new size keeps it centred on the same spot.
-- Fix: the "Move icons" tile in the open window switches to "Done moving" and back also when move mode is started with /pfl move or Shift-click on the minimap button.
-- Fix: in "Move icons" the big icon no longer disappears when a buff on you changes.
-- Options > AddOns > ProcFlare > Open: the game's options stay open behind the ProcFlare window. Closing them from the addon tainted the game's panels (blocked actions afterwards).
+- Alerts > Size keeps the proc icons centred on their spot instead of moving them across the screen. Your saved position is taken over once, at the same place.
+- Warriors, rogues, hunters, paladins and priests (no Clearcasting-like proc) no longer see the Clearcasting alert, Screen flash and Clearcasting sound options; Preview shows them only the small proc icon with the proc sound.
+- Your own sounds: sounds of SharedMedia addons appear in the Clearcasting and proc sound lists ("Custom: ..."). Long lists scroll with the mouse wheel.
+- Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.
+- Short command /pf opens the addon (next to the long one).
+- /pfl menu (or /pfl settings) opens the window.
+
+### Look
+
+- New look of the settings window: the logo large at the top with the name in Cinzel, Report a bug, Ko-fi and the website as round buttons, the main actions as tiles with icons, sections with icons and switches instead of tick boxes.
+- The settings window is grouped in sections that open and close with a click on their heading, all closed at first; Preview, Move icons, Unmute all and Seen procs stay on top. The window is only as tall as the open sections and remembers which ones you opened.
+- The alerts in the new look: a soft glow and the name in Cinzel on the big proc icon, thin frames on dark backgrounds for the small proc icons and the rebuff icon, the proc counter and the Seen procs window in the menu's colours. Appearance > Style "Blizzard (game look)" keeps the old look of the alerts.
+- Colours of the Bencepo logo family (warm black, ProcFlare blue). Settings > Appearance > Style: Logo, Slate (the old blue grey) or Graphite; applies after a reload.
 - The logo in the game (header of the windows) is round now, without the dark square corners, so it fits every background colour.
+- Section titles are centred; dropdowns stay inside the window (a long choice uses a smaller font) and show a chevron.
+- Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed).
+- Settings: the options of a section are centred from top to bottom; with one column also from left to right.
+- No text in the windows is cut off any more: buttons, tiles and dropdowns grow or wrap to fit their text.
+- Readable without a background: with the window background off, the texts get an outline.
+- An accent colour of your own (Appearance > window look) also colours the frame of the rebuff icon, like its glow.
 - Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
 - Shared settings window (BencepoUI 21): the colour boxes of the window look (background and accent colour) open a small colour picker in the addon's look, with 16 presets and a hex field, instead of the game's. The prompt to reload after a style or accent change is a small window in the same look.
 - Shared settings window (BencepoUI 22): a background colour of your own under Appearance > window look now also colours the panels and lists, darker than the frame so the texts stay readable. The colour picker offers a light silver grey instead of a second blue.
@@ -22,24 +39,17 @@
 - Window look (BencepoUI 24): a new background colour applies at once, the dark backs behind the icons included, no reload needed. The round buttons at the top of the settings window have no discs any more.
 - Shared toolkit updated to BencepoUI 25 (the header gradient in the other Bencepo addons' windows); no visible change here.
 - Shared toolkit updated to BencepoUI 26 (the auction house close button of VendorFloor and TransmogSweep without its ring); no visible change here.
-- Rebuff checked against WoW Forever: blessings last 1 hour and Salvation, Sanctuary and the greater blessings of Salvation no longer count as your blessing (Kings for yourself, Might for warriors and rogues, Wisdom for the rest); Omen of Clarity is no longer checked; Fear Ward for every priest; warlocks keep a Firestone or Spellstone on the main hand and can keep Demonic Sacrifice up (off by default); shaman imbues and Battle Shout with their Forever durations.
-- Readable without a background: with the window background off, the texts get an outline.
-- Rebuff in groups: only your own blessing counts (another paladin's does not hide a missing one), and yours is always one the player does not have yet. Paladins bless the whole group, each player with a fitting blessing (Kings when talented, else Might for warriors and rogues, Wisdom for the rest); druids keep Thorns up on every player marked as tank in the group (role Tank or Main Tank), whatever the class.
-- Appearance > window look: opacity and background colour of the addon's windows (apply at once; the settings window keeps its own colours and stays solid), the background can be switched off entirely, and an accent colour of your own (applies after a reload), with Reset look.
-- Rebuff for every class: druid Omen of Clarity, priest Fear Ward / Touch of Weakness / Shadowguard (off), mage armor (any counts) and Dampen / Amplify Magic (off), warlock Soul Link, shaman weapon imbue (any temporary enchant on the main hand counts), hunter aspect (any counts) and rogue poisons on main and off hand (the first poison in your bags; the click uses it on the weapon).
-- Short command /pf opens the addon (next to the long one).
-- Rebuff for paladins: a blessing on yourself (any blessing counts; cast is Sanctuary or Kings when talented, else Might or Wisdom), an aura (Devotion when none is up) and Righteous Fury (off by default, for tanks).
+
+### Fixes
+
+- Options > AddOns > ProcFlare > Open: the game's options stay open behind the ProcFlare window. Closing them from the addon tainted the game's panels (blocked actions afterwards).
 - Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).
-- Settings: the options of a section are centred from top to bottom; with one column also from left to right.
-- Settings: switch labels and slider bars always stay inside their section (smaller font or a second line where needed).
-- Section titles are centred; dropdowns stay inside the window (a long choice uses a smaller font) and show a chevron.
-- The alerts in the new look: a soft glow and the name in Cinzel on the big proc icon, thin frames on dark backgrounds for the small proc icons and the rebuff icon, the proc counter and the Seen procs window in the menu's colours. Appearance > Style "Blizzard (game look)" keeps the old look of the alerts.
-- No text in the windows is cut off any more: buttons, tiles and dropdowns grow or wrap to fit their text.
-- New look of the settings window: the logo large at the top with the name in Cinzel, Report a bug, Ko-fi and the website as round buttons, the main actions as tiles with icons, sections with icons and switches instead of tick boxes.
-- The settings window is grouped in sections that open and close with a click on their heading, all closed at first; Preview, Move icons, Unmute all and Seen procs stay on top. The window is only as tall as the open sections and remembers which ones you opened.
-- Colours of the Bencepo logo family (warm black, ProcFlare blue). Settings > Appearance > Style: Logo, Slate (the old blue grey) or Graphite; applies after a reload.
-- Your own sounds: sounds of SharedMedia addons appear in the Clearcasting and proc sound lists ("Custom: ..."). Long lists scroll with the mouse wheel.
-- /pfl menu (or /pfl settings) opens the window.
+- Fix: in "Move icons" the big icon no longer disappears when a buff on you changes.
+- Fix: the "Move icons" tile in the open window switches to "Done moving" and back also when move mode is started with /pfl move or Shift-click on the minimap button.
+- Fix: with a rebuff icon size other than 100 % the icon stays where you drop it after Shift-drag (it jumped away), and a new size keeps it centred on the same spot.
+- Fix: after a /reload in combat the rebuff icon shows again once the fight is over; a size changed in combat applies then too.
+- Fix: Rebuff can no longer run into a Lua error when the game hides whether a blessing on a player is yours; it then counts as yours, as when the caster is hidden.
+- Fix: switching on "Procs on the target" or "Other procs" no longer alerts at once for your debuffs already on the target.
 
 ## 1.2.2
 
