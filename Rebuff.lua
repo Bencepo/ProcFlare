@@ -612,10 +612,12 @@ fade:SetDuration(0.8)
 
 local function applyLayout()
 	if not db or InCombatLockdown() then return end
-	btn:SetScale((db.rebuffScale or 100) / 100)
+	local s = (db.rebuffScale or 100) / 100
+	btn:SetScale(s)
 	btn:ClearAllPoints()
+	-- rebuffPos is in UIParent units; point offsets count in the icon's own (scaled) units
 	local p = db.rebuffPos
-	if p then btn:SetPoint(p[1], UIParent, p[1], p[2], p[3]) else btn:SetPoint("CENTER", UIParent, "CENTER", 0, -180) end
+	if p then btn:SetPoint(p[1], UIParent, p[1], p[2] / s, p[3] / s) else btn:SetPoint("CENTER", UIParent, "CENTER", 0, -180) end
 end
 
 local function short(unit)
