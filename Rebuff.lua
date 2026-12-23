@@ -649,9 +649,15 @@ local function skin()
 	who:SetTextColor(T.text[1], T.text[2], T.text[3])
 end
 
+-- A full check reads every group member's buff list: in a 40-player raid or battleground at most
+-- one every CHECK_GAP seconds from buff changes and the ticker (Ben, #9). The button's own clicks
+-- (PreClick, PostClick) still check at once.
+local CHECK_GAP = 0.5
+local lastDraw = -CHECK_GAP
 local function draw()
 	if InCombatLockdown() then return end
 	if not skinned then skin() end
+	lastDraw = GetTime()
 	local r = evaluate()
 	if r.total == 0 or not r.entry then
 		pulse:Stop()
@@ -752,13 +758,18 @@ btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 ---------------------------------------------------------------- updates
 local queued = false
 local function flush()
+	local wait = lastDraw + CHECK_GAP - GetTime()
+	if wait > 0 then
+		C_Timer.After(wait, flush)
+		return
+	end
 	queued = false
 	draw()
 end
 local function queue()
 	if queued then return end
 	queued = true
-	C_Timer.After(0.2, flush)
+	C_Timer.After(CHECK_GAP, flush)
 end
 
 -- Dead players lose their buffs: forget what was cast on them. Runs in combat too.
@@ -777,7 +788,7 @@ local function startTicker()
 	ticker = C_Timer.NewTicker(1, function()
 		pcall(sweepDead)
 		if InCombatLockdown() then return end
-		if active() or btn:IsShown() then draw() end
+		if (active() or btn:IsShown()) and GetTime() - lastDraw >= CHECK_GAP then draw() end
 	end)
 end
 

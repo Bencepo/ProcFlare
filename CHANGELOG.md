@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Rebuff uses less CPU in raids and battlegrounds: it checks the group at most twice a second (buff changes show up to 0.3 s later than before).
 - Fix: switching on "Procs on the target" or "Other procs" no longer alerts at once for your debuffs already on the target.
 - Fix: Rebuff can no longer run into a Lua error when the game hides whether a blessing on a player is yours; it then counts as yours, as when the caster is hidden.
 - An accent colour of your own (Appearance > window look) also colours the frame of the rebuff icon, like its glow.
