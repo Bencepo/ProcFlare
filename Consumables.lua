@@ -43,9 +43,11 @@ local ROLE_STATS = {
 -- casters also want the elixirs of the schools their class casts
 local SCHOOLS = {
 	MAGE = { "ARCANE", "FIRE", "FROST" }, WARLOCK = { "SHADOW", "FIRE" }, PRIEST = { "SHADOW" },
-	SHAMAN = { "NATURE", "FIRE", "FROST" }, DRUID = { "NATURE", "ARCANE" },
+	SHAMAN = { "NATURE", "FIRE", "FROST" }, DRUID = { "NATURE", "ARCANE" }, PALADIN = { "HOLY" },
 }
 for _, school in ipairs(SCHOOLS[CLASS] or {}) do ROLE_STATS.CASTER["SP_" .. school] = true end
+-- Retribution and Protection paladins deal much of their damage and threat as Holy (Elixir of Holy Power)
+if CLASS == "PALADIN" then ROLE_STATS.MELEE.SP_HOLY, ROLE_STATS.TANK.SP_HOLY = true, true end
 
 -- Words in a description and the stat they stand for; the first match of a word wins.
 local STAT_WORDS = {
@@ -112,7 +114,7 @@ local function effectOf(spellId)
 	if d:find("healing", 1, true) then stats.HEAL = true end
 	-- a school's spell damage (Shadow Power) is its own stat; all schools (Greater Arcane Elixir) another
 	local school
-	for _, sc in ipairs({ "arcane", "fire", "frost", "shadow", "nature" }) do
+	for _, sc in ipairs({ "arcane", "fire", "frost", "shadow", "nature", "holy" }) do
 		if d:find(sc .. " spell", 1, true) or d:find(sc .. " damage", 1, true) then
 			stats["SP_" .. sc:upper()], school = true, true
 		end
@@ -355,7 +357,7 @@ local STAT_TEXT = { AGI = "Agility", STR = "Strength", STA = "Stamina", INT = "I
 	ARMOR = "armour", DEF = "defence", MP5 = "mana per 5 sec", HP5 = "health per 5 sec", HP = "health", HIT = "hit",
 	WDMG = "weapon damage", CRIT = "crit", SPELLCRIT = "spell crit", HEAL = "healing", SP = "spell damage",
 	SP_ARCANE = "arcane damage", SP_FIRE = "fire damage", SP_FROST = "frost damage", SP_SHADOW = "shadow damage",
-	SP_NATURE = "nature damage" }
+	SP_NATURE = "nature damage", SP_HOLY = "holy damage" }
 
 local row = CreateFrame("Frame", "ProcFlareConsumables", UIParent)
 row:SetSize(40, 40)
