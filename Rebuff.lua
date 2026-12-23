@@ -200,51 +200,49 @@ local function buildEntries()
 				end
 			end
 		else
-		local names, cast, icon = {}, nil, nil
-		local ids = { def.id }
-		for _, a in ipairs(def.alts or {}) do ids[#ids + 1] = a end
-		for _, id in ipairs(ids) do
-			local n = spellName(id)
-			if n then
-				names[n] = true
-				if not cast and knows(id) then cast, icon = n, spellIcon(id) end
-			end
-		end
-		if cast then
-			local groupCast = def.group and knows(def.group) or nil
-			local groupName = def.group and spellName(def.group)
-			if groupName then names[groupName] = true end
-			local all = {}
-			for _, id in ipairs(ids) do all[#all + 1] = id end
-			for _, base in ipairs({ def.id, def.group }) do
-				for _, r in ipairs(RANKS[base] or {}) do all[#all + 1] = r[1] end
-			end
-			-- the ids the spell book has right now (Forever may use its own ids)
-			for _, n in ipairs({ cast, groupCast }) do
-				local ok, info = pcall(C_Spell.GetSpellInfo, n)
-				if ok and info and info.spellID and not issecret(info.spellID) then all[#all + 1] = info.spellID end
-			end
-			local chosen
-			if def.choose then
-				chosen = {}
-				-- per kind of player: the known blessings in order of preference, then the fallbacks
-				for who, list in pairs(def.choose) do
-					local pref, seen = {}, {}
-					for _, id in ipairs(list) do
-						local n = knows(id)
-						if n and not seen[n] then pref[#pref + 1], seen[n] = n, true end
-					end
-					for _, id in ipairs(def.fallback or {}) do
-						local n = knows(id)
-						if n and not seen[n] then pref[#pref + 1], seen[n] = n, true end
-					end
-					chosen[who] = pref
+			local names, cast, icon = {}, nil, nil
+			local ids = { def.id }
+			for _, a in ipairs(def.alts or {}) do ids[#ids + 1] = a end
+			for _, id in ipairs(ids) do
+				local n = spellName(id)
+				if n then
+					names[n] = true
+					if not cast and knows(id) then cast, icon = n, spellIcon(id) end
 				end
 			end
-			entries[#entries + 1] = { def = def, k = #entries + 1, cast = cast, castIsBase = (cast == spellName(def.id)), chosen = chosen,
-				icon = icon, names = names, ids = all, groupCast = groupCast, groupName = groupName,
-				groupIcon = groupCast and spellIcon(def.group) }
-		end
+			if cast then
+				local groupCast = def.group and knows(def.group) or nil
+				local groupName = def.group and spellName(def.group)
+				if groupName then names[groupName] = true end
+				local all = {}
+				for _, id in ipairs(ids) do all[#all + 1] = id end
+				for _, base in ipairs({ def.id, def.group }) do
+					for _, r in ipairs(RANKS[base] or {}) do all[#all + 1] = r[1] end
+				end
+				-- the ids the spell book has right now (Forever may use its own ids)
+				for _, n in ipairs({ cast, groupCast }) do
+					local ok, info = pcall(C_Spell.GetSpellInfo, n)
+					if ok and info and info.spellID and not issecret(info.spellID) then all[#all + 1] = info.spellID end
+				end
+				local chosen
+				if def.choose then
+					chosen = {}
+					-- per kind of player: the known blessings in order of preference, then the fallbacks
+					for who, list in pairs(def.choose) do
+						local pref, seen = {}, {}
+						for _, ids2 in ipairs({ list, def.fallback or {} }) do
+							for _, id in ipairs(ids2) do
+								local n = knows(id)
+								if n and not seen[n] then pref[#pref + 1], seen[n] = n, true end
+							end
+						end
+						chosen[who] = pref
+					end
+				end
+				entries[#entries + 1] = { def = def, k = #entries + 1, cast = cast, castIsBase = (cast == spellName(def.id)), chosen = chosen,
+					icon = icon, names = names, ids = all, groupCast = groupCast, groupName = groupName,
+					groupIcon = groupCast and spellIcon(def.group) }
+			end
 		end
 	end
 end
@@ -254,18 +252,12 @@ local function isOn(def)
 	if v == nil then v = def.on end
 	return v
 end
-local function enabled(e) return isOn(e.def) end
 
 ---------------------------------------------------------------- reading buffs
 -- Same rule as the proc scan: never touch hidden data.
 local function readAura(unit, index)
-	if C_Secrets and C_Secrets.ShouldUnitAuraIndexBeSecret then
-		local ok, hidden = pcall(C_Secrets.ShouldUnitAuraIndexBeSecret, unit, index, "HELPFUL")
-		if ok and hidden == true then return false end
-	end
-	local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, index, "HELPFUL")
-	if not ok then return false end
-	if not a then return nil end
+	local a = ns.AuraAt(unit, index, "HELPFUL") -- ProcFlare.lua: hidden index or failed read: false
+	if not a then return a end
 	if issecret(a.name) or issecret(a.expirationTime) then return false end
 	return a
 end
@@ -549,9 +541,8 @@ local function evaluate()
 			local _, rawClass = UnitClass(unit)
 			local uclass = (not issecret(rawClass)) and rawClass or nil
 			for k, e in ipairs(entries) do
-				if enabled(e) and (isPlayer or e.def.scope == "group")
+				if isOn(e.def) and (isPlayer or e.def.scope == "group")
 					and not (e.def.manaOnly and NO_MANA[uclass])
-					and (isPlayer or not e.def.onlyClasses or e.def.onlyClasses[uclass])
 					and (isPlayer or not e.def.tanksOnly or isTank(unit)) then
 					local left = found[k]
 					if left == nil or left < limit then
@@ -976,7 +967,7 @@ function ns.RebuffDebug()
 		tostring(db.rebuff), tostring(active()), tostring(itype), tostring(IsInRaid()), tostring(IsInGroup()),
 		tostring(InCombatLockdown()), #entries))
 	for _, e in ipairs(entries) do
-		print(p .. format("  %s: on=%s group=%s", tostring(e.cast), tostring(enabled(e)), tostring(e.groupCast)))
+		print(p .. format("  %s: on=%s group=%s", tostring(e.cast), tostring(isOn(e.def)), tostring(e.groupCast)))
 	end
 	local now = GetTime()
 	local hiddenUnits, okUnits = 0, 0
