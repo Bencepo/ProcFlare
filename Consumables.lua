@@ -3,8 +3,9 @@
 --
 -- The consumables watcher (#27): in a dungeon or raid, and for two minutes after a ready check,
 -- a row of buttons shows the flask, elixirs, food, drink and weapon oil or stone your role is
--- missing and that are in your bags; a click uses the item. Reagents of your class that run low
--- show at the end of the row with their count in red.
+-- missing and that are in your bags; a click uses the item. Reagents of your class, healing and mana
+-- potions and engineering explosives that run low show at the end of the row with their count in red.
+-- Items the character cannot use (level, profession skill, class, reputation) are never shown.
 --
 -- Everything is read from the game: what an item does comes from its use spell (C_Item.GetItemSpell
 -- and the spell's description), what you already have from your buffs and the weapon. ProcFlare's own
@@ -29,6 +30,7 @@ local DEFAULTS = {
 	consumables = true,   -- the watcher
 	consRole = "auto",    -- auto, TANK, HEALER, MELEE, CASTER
 	consReagentMin = 10,  -- a reagent below this count is shown (Soul Shards: half)
+	consCombatMin = 5,    -- healing and mana potions, explosives: shown below this count (0: never)
 	consScale = 100,      -- size in percent
 }
 
@@ -90,6 +92,26 @@ local function itemIcon(id)
 	return C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 local function itemCount(id) return (C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id)) or 0 end
+
+-- Can the character use this item now? C_Item.IsUsableItem, and no red requirement line in the bag
+-- slot's tooltip (level, "Requires Engineering (175)", class, reputation).
+local function isRed(c)
+	return type(c) == "table" and readable(c.r) and readable(c.g) and readable(c.b) and c.r > 0.9 and c.g < 0.2 and c.b < 0.2
+end
+local function usable(id, bag, slot)
+	if C_Item.IsUsableItem then
+		local ok, can = pcall(C_Item.IsUsableItem, id)
+		if ok and readable(can) and not can then return false end
+	end
+	if not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return true end
+	local ok, data = pcall(C_TooltipInfo.GetBagItem, bag, slot)
+	if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return true end
+	for i = 2, #data.lines do
+		local line = data.lines[i]
+		if isRed(line.leftColor) or isRed(line.rightColor) then return false end
+	end
+	return true
+end
 
 -- What a spell does, from its description: { stats = { KEY = true }, minutes = n, text = lower case }.
 -- Spell texts load on demand: an empty one asks the game and is tried again later.
@@ -169,7 +191,8 @@ local bagItems = {}   -- item id -> { id, spell, kind, effect, level }
 local ownSpells = {}  -- use spell id of an item in the bags -> its entry
 
 -- The kind of a consumable: FLASK, ELIXIR (also Juju, long potions), SCROLL, FOOD, CHILI, ALCOHOL,
--- WEAPON (oil, stone), or nil for anything else (plain food and drink, potions, poisons ...).
+-- WEAPON (oil, stone), HEALPOT and MANAPOT (instant restore, not Healthstones), BOMB (engineering
+-- explosives), or nil for anything else (plain food and drink, bandages, poisons ...).
 local function kindOf(id, e)
 	local name = itemName(id)
 	local _, _, _, _, _, classId, subId = getItemInfoInstant(id)
@@ -178,6 +201,14 @@ local function kindOf(id, e)
 	local t = e.text
 	if t:find("well fed", 1, true) then return "FOOD" end
 	if t:find("poison", 1, true) then return nil end
+	-- instant restores: "Restores 1050 to 1750 health." Food, drink and bandages work "over" seconds.
+	if t:find("restores %d+ to %d+ health") and not t:find(" over ", 1, true) then return "HEALPOT" end
+	if t:find("restores %d+ to %d+ mana") and not t:find(" over ", 1, true) then return "MANAPOT" end
+	-- explosives: Trade Goods > Explosives, or a use that damages enemies in an area
+	if (classId == 7 and subId == 2) or (not e.minutes and t:find("damage", 1, true) and (t:find("radius", 1, true)
+		or t:find("enemies", 1, true))) then
+		return "BOMB"
+	end
 	if (classId == 0 and subId == 6) or (t:find("weapon", 1, true) and (t:find("appl", 1, true) or t:find("sharp", 1, true)
 		or t:find("blunt", 1, true) or t:find("weapon damage", 1, true) or t:find("melee weapon", 1, true))) then
 		return "WEAPON"
@@ -201,7 +232,7 @@ local function scanBags()
 				local _, spell = getItemSpell(id)
 				local e = readable(spell) and effectOf(spell)
 				local kind = e and kindOf(id, e)
-				if kind then
+				if kind and usable(id, bag, slot) then
 					local level = select(4, getItemInfo(id))
 					bagItems[id] = { id = id, spell = spell, kind = kind, effect = e, level = tonumber(level) or 0 }
 					ownSpells[spell] = bagItems[id]
@@ -268,7 +299,8 @@ local function sortByLevel(a, b)
 	return a.id < b.id
 end
 
--- The list to show: { id, kind, missing = { KEY = true } } for items, { id, reagent = true, count } for reagents.
+-- The list to show: { id, kind, missing = { KEY = true } } for items; { id, kind, reagent = true, count, limit }
+-- for stock that runs low (class reagents, potions, explosives: shown in red, no click).
 local result = {}
 local function add(t)
 	result[#result + 1] = t
@@ -336,6 +368,23 @@ local function evaluate()
 			end
 		end
 	end
+	-- healing and mana potions, explosives running low: the best one, with the count of all of its kind
+	local lowAt = db.consCombatMin or 5
+	if lowAt > 0 then
+		local mana = UnitPowerMax and UnitPowerMax("player", 0)
+		for _, kind in ipairs({ "HEALPOT", "MANAPOT", "BOMB" }) do
+			local pick, n = nil, 0
+			for _, it in ipairs(list) do
+				if it.kind == kind then
+					pick = pick or it
+					local c = itemCount(it.id)
+					if readable(c) then n = n + c end
+				end
+			end
+			local needs = kind ~= "MANAPOT" or (readable(mana) and mana > 0)
+			if pick and needs and n < lowAt then add({ id = pick.id, kind = kind, reagent = true, count = n, limit = lowAt }) end
+		end
+	end
 	-- reagents running low
 	for _, r in ipairs(REAGENTS[CLASS] or {}) do
 		local knows = false
@@ -352,7 +401,8 @@ end
 
 ---------------------------------------------------------------- the row of buttons
 local KIND_TEXT = { FLASK = "Flask", ELIXIR = "Elixir", SCROLL = "Scroll", FOOD = "Food", CHILI = "Dragonbreath Chili",
-	ALCOHOL = "Drink", WEAPON = "Weapon oil or stone" }
+	ALCOHOL = "Drink", WEAPON = "Weapon oil or stone", HEALPOT = "Healing potion", MANAPOT = "Mana potion",
+	BOMB = "Explosive" }
 local STAT_TEXT = { AGI = "Agility", STR = "Strength", STA = "Stamina", INT = "Intellect", SPI = "Spirit", AP = "attack power",
 	ARMOR = "armour", DEF = "defence", MP5 = "mana per 5 sec", HP5 = "health per 5 sec", HP = "health", HIT = "hit",
 	WDMG = "weapon damage", CRIT = "crit", SPELLCRIT = "spell crit", HEAL = "healing", SP = "spell damage",
@@ -379,7 +429,8 @@ local function onEnter(self)
 	GameTooltip:SetOwner(self, "ANCHOR_TOP")
 	GameTooltip:AddLine(itemName(r.id))
 	if r.reagent then
-		GameTooltip:AddLine(format("Only %d left (warning below %d).", r.count, r.limit), 1, 0.4, 0.3, true)
+		GameTooltip:AddLine(format("%sOnly %d left (warning below %d).", r.kind and (KIND_TEXT[r.kind] .. ": ") or "",
+			r.count, r.limit), 1, 0.4, 0.3, true)
 	else
 		local stats = {}
 		for k in pairs(r.missing or {}) do stats[#stats + 1] = STAT_TEXT[k] or k end
@@ -518,7 +569,7 @@ local function queue()
 	end)
 end
 
--- One chat line per instance when reagents run low (5a).
+-- One chat line per instance when reagents, potions or explosives run low (5a).
 local warnedFor
 local function warnReagents()
 	local _, itype = IsInInstance()
@@ -531,7 +582,7 @@ local function warnReagents()
 	for _, r in ipairs(evaluate()) do
 		if r.reagent then low[#low + 1] = format("%s %d", itemName(r.id), r.count) end
 	end
-	if #low > 0 then print((PREFIX or "ProcFlare: ") .. "reagents low: " .. table.concat(low, ", ")) end
+	if #low > 0 then print((PREFIX or "ProcFlare: ") .. "running low: " .. table.concat(low, ", ")) end
 end
 
 local events = CreateFrame("Frame")
@@ -641,25 +692,28 @@ end
 
 -- Settings: a section of ProcFlare's window.
 function ns.ConsOptions(win, L, R)
-	local sec = win:Section("consumables", "Consumables (instances)", 132, "list")
+	local sec = win:Section("consumables", "Consumables (instances)", 176, "list")
 	local function set(key) return function(v) db[key] = v; applyLayout(); queue() end end
 	sec:Check(L, -8, "Consumables watcher", "In a dungeon or raid, and for two minutes after a ready check: a row of "
 		.. "buttons for the flask, elixirs, food, drink and weapon oil or stone your role is missing and that are in your "
-		.. "bags. Click one to use it. Hidden in combat.", function() return db.consumables end, set("consumables"))
+		.. "bags. Click one to use it. Hidden in combat. Items your character cannot use are left out.", function() return db.consumables end, set("consumables"))
 	sec:Dropdown(R, -6, "Role", 200, { { "auto", "Automatic (group role, talents)" }, { "TANK", "Tank" }, { "HEALER", "Healer" },
 		{ "MELEE", "Damage: melee and ranged" }, { "CASTER", "Damage: caster" } }, function() return db.consRole end,
 		set("consRole"), "Which stats count. Automatic: the role set in your group, else your talents.")
 	sec:Slider(L, -44, "Reagents low below", 1, 40, 1, function() return db.consReagentMin end, set("consReagentMin"),
 		"Your class's reagents (e.g. Symbol of Kings, Sacred Candle, Arcane Powder) show at the end of the row in red "
 		.. "below this count; Soul Shards below half of it. One chat line when you enter an instance.", 170)
+	sec:Slider(L, -88, "Potions, explosives low below", 0, 20, 1, function() return db.consCombatMin end,
+		set("consCombatMin"), "Healing and mana potions and engineering explosives in your bags show at the end of the "
+		.. "row in red below this count (the best one, with the count of all of its kind). 0: never.", 170)
 	sec:Slider(R, -52, "Row size", 50, 200, 10, function() return db.consScale end, set("consScale"),
 		"Size of the consumables row in percent.", 170, function(v) return v .. " %" end)
 	local prev = sec:Button("Preview", 110, ns.ConsPreview, "Shows the row for 30 seconds, also outside an instance.", "play")
-	prev:SetPoint("TOPLEFT", L, -94)
+	prev:SetPoint("TOPLEFT", L, -138)
 	local back = sec:Button("Show hidden items", 150, function()
 		ns.consHidden = nil
 		queue()
 	end, "Items you right-clicked away show again.")
-	back:SetPoint("TOPLEFT", L + 124, -94)
-	sec:Text(R + 40, -92, "Place it: Esc > Edit Mode.", 190)
+	back:SetPoint("TOPLEFT", L + 124, -138)
+	sec:Text(R + 40, -136, "Place it: Esc > Edit Mode.", 190)
 end
