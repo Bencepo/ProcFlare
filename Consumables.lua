@@ -33,6 +33,16 @@ local DEFAULTS = {
 	consCombatMin = 5,    -- healing and mana potions, explosives: shown below this count (0: never)
 	consScale = 100,      -- size in percent
 }
+-- what the watcher looks for, each can be switched off (#27 part 3): consKind<KIND>
+local WATCH_KINDS = { { "FLASK", "Flask" }, { "ELIXIR", "Elixirs" }, { "SCROLL", "Scrolls" }, { "FOOD", "Well Fed food" },
+	{ "CHILI", "Dragonbreath Chili" }, { "ALCOHOL", "Drink (rum, grog)" }, { "WEAPON", "Weapon oil or stone" },
+	{ "REAGENT", "Class reagents low" }, { "HEALPOT", "Healing potions low" }, { "MANAPOT", "Mana potions low" },
+	{ "BOMB", "Explosives low" } }
+for _, k in ipairs(WATCH_KINDS) do DEFAULTS["consKind" .. k[1]] = true end
+-- profiles (ConsProfiles.lua) hold these, plus the place
+ns.consKeys = ns.consKeys or {}
+for k in pairs(DEFAULTS) do ns.consKeys[k] = true end
+ns.consKeys.consPos = true
 
 ---------------------------------------------------------------- what counts
 -- The stats each role wants. Keys are found in the descriptions of the use spells (statsOf).
@@ -326,9 +336,10 @@ local function evaluate()
 		for k in pairs(it.effect.stats) do if want[k] then return true end end
 		return false
 	end
+	local function on(kind) return db["consKind" .. kind] ~= false end
 	-- one flask, one food, one chili, one alcohol: the best of each that fits the role
 	for _, kind in ipairs({ "FLASK", "FOOD", "CHILI", "ALCOHOL" }) do
-		if not have[kind] then
+		if not have[kind] and on(kind) then
 			local pick
 			for _, it in ipairs(list) do
 				if it.kind == kind and (kind == "CHILI" or useful(it)) then pick = it; break end
@@ -345,7 +356,7 @@ local function evaluate()
 	for k in pairs(cover) do taken[k] = true end
 	for _, kind in ipairs({ "ELIXIR", "SCROLL" }) do
 		for _, it in ipairs(list) do
-			if it.kind == kind then
+			if it.kind == kind and on(kind) then
 				local miss
 				for k in pairs(it.effect.stats) do
 					if want[k] and not taken[k] then miss = miss or {}; miss[k] = true end
@@ -363,7 +374,7 @@ local function evaluate()
 	-- an oil or stone on the main hand
 	local weapon = GetInventoryItemID("player", 16)
 	local enchants = readable(weapon) and weaponEnchants()
-	if enchants and enchants < (IMBUE_CLASS[CLASS] and 2 or 1) then
+	if on("WEAPON") and enchants and enchants < (IMBUE_CLASS[CLASS] and 2 or 1) then
 		local _, _, _, _, _, _, wsub = getItemInfoInstant(weapon)
 		for _, it in ipairs(list) do
 			local t = it.effect.text
@@ -388,11 +399,11 @@ local function evaluate()
 				end
 			end
 			local needs = kind ~= "MANAPOT" or (readable(mana) and mana > 0)
-			if pick and needs and n < lowAt then add({ id = pick.id, kind = kind, reagent = true, count = n, limit = lowAt }) end
+			if pick and needs and on(kind) and n < lowAt then add({ id = pick.id, kind = kind, reagent = true, count = n, limit = lowAt }) end
 		end
 	end
 	-- reagents running low
-	for _, r in ipairs(REAGENTS[CLASS] or {}) do
+	for _, r in ipairs(on("REAGENT") and REAGENTS[CLASS] or {}) do
 		local knows = false
 		for _, s in ipairs(r.spells) do
 			---@diagnostic disable-next-line: deprecated
@@ -619,6 +630,8 @@ local ticker
 
 function ns.ConsInit(saved, prefix)
 	db, PREFIX = saved, prefix
+	-- this character's profile first (ConsProfiles.lua), then defaults for what it does not hold
+	if ns.ConsProfilesInit then ns.ConsProfilesInit(db, prefix) end
 	for k, v in pairs(DEFAULTS) do
 		if db[k] == nil then db[k] = v end
 	end
@@ -662,6 +675,19 @@ function ns.ConsInit(saved, prefix)
 end
 
 -- Shows the row for 30 seconds outside an instance too.
+-- After a profile switch or import: place and contents again.
+-- Defaults for what a loaded profile does not hold.
+function ns.ConsDefaults()
+	for k, v in pairs(DEFAULTS) do
+		if db[k] == nil then db[k] = v end
+	end
+end
+
+function ns.ConsRefresh()
+	applyLayout()
+	queue()
+end
+
 function ns.ConsPreview()
 	previewUntil = GetTime() + PREVIEW_TIME
 	redraw()
@@ -723,5 +749,13 @@ function ns.ConsOptions(win, L, R)
 	end, "Items you right-clicked away show again.")
 	back:SetPoint("TOPLEFT", L + 124, -138)
 	sec:Text(R + 40, -136, "Place it: Esc > Edit Mode.", 190)
+	-- what it looks for: two columns of switches
+	local rows = math.ceil(#WATCH_KINDS / 2)
+	local kinds = win:Section("conskinds", "Consumables watcher: what it looks for", rows * 28 + 12, "search")
+	for i, k in ipairs(WATCH_KINDS) do
+		local key = "consKind" .. k[1]
+		kinds:Check(i <= rows and L or R, -8 - ((i - 1) % rows) * 28, k[2], nil, function() return db[key] end, set(key))
+	end
 	if ns.ConsBarOptions then ns.ConsBarOptions(win, L, R) end
+	if ns.ConsProfileOptions then ns.ConsProfileOptions(win, L, R) end
 end
