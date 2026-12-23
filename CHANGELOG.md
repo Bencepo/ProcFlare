@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Move icons" (and /pfl move, Shift-click on the minimap button, or the new "Move icon" button under Rebuff) also shows the rebuff icon, dimmed, when no buff is missing, so you can drag it without Shift until Done. Clicking it then casts nothing. Out of combat only: in a fight it hides and comes back afterwards.
 - Alerts > Size keeps the proc icons centred on their spot instead of moving them across the screen. Your saved position is taken over once, at the same place.
 - Rebuff uses less CPU in raids and battlegrounds: it checks the group at most twice a second (buff changes show up to 0.3 s later than before).
 - Fix: switching on "Procs on the target" or "Other procs" no longer alerts at once for your debuffs already on the target.

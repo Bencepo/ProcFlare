@@ -654,9 +654,28 @@ end
 -- (PreClick, PostClick) still check at once.
 local CHECK_GAP = 0.5
 local lastDraw = -CHECK_GAP
+-- Move mode (ProcFlare's "Move icons", ns.RebuffMove): the icon shows at its spot with a dimmed
+-- placeholder, can be dragged without Shift and never casts. Out of combat only (secure button).
+local moveMode = false
+local function drawPlaceholder()
+	local e = entries[1]
+	icon:SetTexture((e and e.icon) or "Interface\\Icons\\INV_Misc_QuestionMark")
+	icon:SetDesaturated(true)
+	border:Show()
+	count:SetText("")
+	who:SetText("Rebuff: drag to move")
+	pulse:Stop()
+	btn:SetAlpha(0.7)
+	btn:Show()
+end
 local function draw()
 	if InCombatLockdown() then return end
 	if not skinned then skin() end
+	if moveMode and db.rebuff then
+		drawPlaceholder()
+		return
+	end
+	btn:SetAlpha(1)
 	lastDraw = GetTime()
 	local r = evaluate()
 	if r.total == 0 or not r.entry then
@@ -679,6 +698,10 @@ end
 -- next buff. Out of combat only: the game locks secure buttons in combat.
 btn:SetScript("PreClick", function(self)
 	if InCombatLockdown() then return end
+	if moveMode then
+		self:SetAttribute("type", nil) -- a click while moving casts nothing
+		return
+	end
 	-- key down and key up of one press hit the same target: the second half keeps it,
 	-- so a buff is never watched twice or marked as failed by mistake
 	if lastButton and GetTime() - lastButton.at < 0.5 then return end
@@ -722,7 +745,7 @@ btn:SetScript("PostClick", function()
 end)
 
 btn:SetScript("OnDragStart", function(self)
-	if IsShiftKeyDown() and not InCombatLockdown() then self:StartMoving() end
+	if (moveMode or IsShiftKeyDown()) and not InCombatLockdown() then self:StartMoving() end
 end)
 btn:SetScript("OnDragStop", function(self)
 	self:StopMovingOrSizing()
@@ -736,6 +759,11 @@ end)
 btn:SetScript("OnEnter", function(self)
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	GameTooltip:AddLine("ProcFlare Rebuff")
+	if moveMode then
+		GameTooltip:AddLine("Drag to move. Click Done (or \"Done moving\" in the window) when finished.", 0.8, 0.8, 0.8, true)
+		GameTooltip:Show()
+		return
+	end
 	local r = evaluate()
 	if r.spell then
 		local label = tostring(r.spell)
@@ -879,6 +907,8 @@ events:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		-- fires right before the lock, so the icon can still be hidden
 		if not InCombatLockdown() then
+			btn:StopMovingOrSizing() -- a drag in move mode ends here; the spot stays as it was
+			btn:SetAttribute("type", nil)
 			pulse:Stop()
 			btn:Hide()
 		end
@@ -1008,6 +1038,15 @@ function ns.RebuffRefresh()
 	queue()
 end
 
+-- Move mode on or off (from ProcFlare's setMoving). In combat the icon stays hidden; the end of
+-- combat redraws it (PLAYER_REGEN_ENABLED).
+function ns.RebuffMove(on)
+	moveMode = on and true or false
+	if not db or InCombatLockdown() then return end
+	if moveMode then btn:SetAttribute("type", nil) end
+	draw()
+end
+
 function ns.RebuffToggle()
 	db.rebuff = not db.rebuff
 	ns.RebuffRefresh()
@@ -1058,7 +1097,12 @@ function ns.RebuffOptions(window, L, R)
 		win:Text(L, row, "Your class has no buffs to keep up.", 488)
 		row = row - 24
 	end
-	win:Text(L, row - 6, "Key: Key Bindings > ProcFlare. Macro: /click " .. BUTTON .. ". Shift-drag the icon to move it.", 488)
-	win.h = -(row - 30)
+	-- shows the icon (also with nothing missing) to drag it, together with the proc icons
+	local move = win:Button("Move icon", 130, function() if ns.ToggleMove then ns.ToggleMove() end end,
+		"Shows the rebuff icon (with \"Rebuff icon\" on) and the proc icons so you can drag them, also when no buff is missing. Out of combat only.")
+	move:SetPoint("TOPLEFT", L, row - 6)
+	window:OnRefresh(function() move:SetText(moveMode and "Done moving" or "Move icon") end)
+	win:Text(L, row - 40, "Key: Key Bindings > ProcFlare. Macro: /click " .. BUTTON .. ". Shift-drag the icon to move it.", 488)
+	win.h = -(row - 64)
 	win:Relayout()
 end

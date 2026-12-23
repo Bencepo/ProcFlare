@@ -1172,6 +1172,7 @@ local function setMoving(on)
 		if not ccState then cc:Hide() end
 		drawProcs()
 	end
+	if ns.RebuffMove then ns.RebuffMove(on) end
 	-- the "Move icons" tile follows /pfl move, the minimap button and Done (ns.win: set by buildWindow)
 	if ns.win then ns.win:Refresh() end
 end
@@ -1181,6 +1182,7 @@ doneButton:SetSize(80, 22)
 doneButton:SetPoint("BOTTOM", moveText, "TOP", 0, 4)
 doneButton:SetText("Done")
 doneButton:SetScript("OnClick", function() setMoving(false) end)
+ns.ToggleMove = function() setMoving(not moving) end -- for Rebuff's "Move icon" button
 doneButton:Hide()
 
 ---------------------------------------------------------------- options window, minimap button
