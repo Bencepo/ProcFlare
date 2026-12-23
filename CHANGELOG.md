@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: Rebuff can no longer run into a Lua error when the game hides whether a blessing on a player is yours; it then counts as yours, as when the caster is hidden.
 - An accent colour of your own (Appearance > window look) also colours the frame of the rebuff icon, like its glow.
 - Fix: after a /reload in combat the rebuff icon shows again once the fight is over; a size changed in combat applies then too.
 - Fix: with a rebuff icon size other than 100 % the icon stays where you drop it after Shift-drag (it jumped away), and a new size keeps it centred on the same spot.
