@@ -1445,7 +1445,8 @@ local function registerSettings()
 	local category, layoutCat = Settings.RegisterVerticalLayoutCategory(ADDON)
 	if layoutCat and CreateSettingsButtonInitializer then
 		layoutCat:AddInitializer(CreateSettingsButtonInitializer("ProcFlare has its own window", "Open", function()
-			if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
+			-- the game's options stay open under it: HideUIPanel from addon code taints the game's
+			-- panels (as closing the auction house did, BencepoUI minor 14)
 			local w = ensureWindow()
 			if w then w:Show() end
 		end, "Opens the ProcFlare window. It can be dragged anywhere and stays open while you play.", true))
