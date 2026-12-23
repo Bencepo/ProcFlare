@@ -63,8 +63,13 @@ local BUFFS = {
 	},
 	SHAMAN = {
 		{ id = 324, scope = "self", on = false, dur = 600 },                        -- Lightning Shield
-		-- any temporary enchant on the main hand counts (60 minutes in Forever); cast is the first imbue you know
-		{ id = 8232, alts = { 8024, 8033, 8017 }, weapon = 16, scope = "self", on = true, label = "Weapon imbue" },
+		-- any temporary enchant on the hand counts (60 minutes in Forever), so your own imbue is never
+		-- replaced; cast is your choice (#30, imbueFor): Automatic, Last used or a fixed imbue
+		{ id = 8232, alts = { 8024, 8033, 8017 }, weapon = 16, imbue = true, scope = "self", on = true,
+			label = "Weapon imbue" },
+		-- off hand (dual wield): only once the main hand has its imbue, so the cast lands on the off hand
+		{ id = 8024, alts = { 8232, 8033, 8017 }, weapon = 17, imbue = true, scope = "self", on = true,
+			label = "Weapon imbue off hand" },
 	},
 	HUNTER = {
 		{ id = 19506, scope = "self", on = true },                                  -- Trueshot Aura (raid-wide talent)
@@ -149,6 +154,17 @@ local function rankFor(baseId, name, unit)
 	return nil
 end
 
+-- Shaman weapon imbues (#30): base spell, then each rank and the level it is learned at. The level
+-- comes from the game (C_Spell.GetSpellLevelLearned) where it answers; these levels are the
+-- Classic ones and only stand in when it does not.
+local IMBUES = {
+	{ key = "WINDFURY", ranks = { { 8232, 30 }, { 8235, 40 }, { 10486, 50 }, { 16362, 60 } } },
+	{ key = "FLAMETONGUE", ranks = { { 8024, 10 }, { 8027, 18 }, { 8030, 26 }, { 16339, 36 }, { 16341, 46 }, { 16342, 56 } } },
+	{ key = "FROSTBRAND", ranks = { { 8033, 20 }, { 8038, 28 }, { 10456, 38 }, { 16355, 48 }, { 16356, 58 } } },
+	{ key = "ROCKBITER", ranks = { { 8017, 1 }, { 8018, 8 }, { 8019, 16 }, { 10399, 24 }, { 16314, 34 },
+		{ 16315, 44 }, { 16316, 54 } } },
+}
+
 local DEFAULTS = {
 	rebuff = true,        -- the rebuff icon
 	rebuffBG = true,      -- in battlegrounds
@@ -181,6 +197,95 @@ local function usableSpell(name)
 	local ok, usable = pcall(C_Spell.IsSpellUsable, name)
 	if not ok or issecret(usable) then return true end
 	return usable and true or false
+end
+
+---------------------------------------------------------------- shaman weapon imbues (#30)
+-- Your choice per hand, per character: db.rebuffImbue[name-realm] = { [16] = "AUTO", [17] = ..., last16, last17 }.
+local function imbueSaved()
+	local key = (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
+	db.rebuffImbue = db.rebuffImbue or {}
+	db.rebuffImbue[key] = db.rebuffImbue[key] or {}
+	return db.rebuffImbue[key]
+end
+
+-- The level your highest known rank of an imbue is learned at; nil when you know none.
+local function learnedAt(im)
+	local best
+	local function levelOf(id, fallback)
+		if C_Spell and C_Spell.GetSpellLevelLearned then
+			local ok, lvl = pcall(C_Spell.GetSpellLevelLearned, id)
+			if ok and readable(lvl) and type(lvl) == "number" and lvl > 0 then return lvl end
+		end
+		return fallback
+	end
+	for _, rank in ipairs(im.ranks) do
+		if known(rank[1]) then
+			local lvl = levelOf(rank[1], rank[2])
+			if not best or lvl > best then best = lvl end
+		end
+	end
+	if best then return best end
+	-- Forever's own rank ids: the spell book still knows the name
+	local name = knows(im.ranks[1][1])
+	if not name then return nil end
+	local ok, info = pcall(C_Spell.GetSpellInfo, name)
+	local id = ok and info and readable(info.spellID) and info.spellID
+	return id and levelOf(id, 0) or 0
+end
+
+local IMBUE_TEXT = { AUTO = "Automatic", LAST = "Last used" }
+
+-- What to cast on a hand: spell name, icon, and how it was chosen ("Automatic", "Last used", "Your choice").
+-- Automatic: the imbue whose highest known rank was learned last. A choice you do not know yet: Automatic.
+local function imbueFor(slot)
+	local saved = imbueSaved()
+	local choice = saved[slot] or "AUTO"
+	local function byKey(key)
+		for _, im in ipairs(IMBUES) do
+			if im.key == key then
+				local name = knows(im.ranks[1][1])
+				if name then return name, spellIcon(im.ranks[1][1]) end
+			end
+		end
+	end
+	if choice == "LAST" then
+		local name, icon = byKey(saved["last" .. slot])
+		if name then return name, icon, IMBUE_TEXT.LAST end
+	elseif choice ~= "AUTO" then
+		local name, icon = byKey(choice)
+		if name then return name, icon, "Your choice" end
+	end
+	local pick, pickLevel
+	for _, im in ipairs(IMBUES) do
+		local lvl = learnedAt(im)
+		if lvl and (not pickLevel or lvl > pickLevel) then pick, pickLevel = im, lvl end
+	end
+	if not pick then return nil end
+	return knows(pick.ranks[1][1]), spellIcon(pick.ranks[1][1]), IMBUE_TEXT.AUTO
+end
+
+-- An imbue you cast yourself: remembered for "Last used" on the hand whose enchant is the freshest.
+local function imbueKeyOf(spell)
+	local name = spell and spellName(spell)
+	if not name then return nil end
+	for _, im in ipairs(IMBUES) do
+		if spellName(im.ranks[1][1]) == name then return im.key end
+	end
+	return nil
+end
+local function rememberImbue(spell)
+	local key = imbueKeyOf(spell)
+	if not key or not db then return end
+	C_Timer.After(0.5, function()
+		local ok, mh, mhExp, _, _, oh, ohExp = pcall(GetWeaponEnchantInfo)
+		if not ok or issecret(mh) or issecret(oh) or issecret(mhExp) or issecret(ohExp) then return end
+		local slot = 16
+		if oh and (not mh or (ohExp or 0) > (mhExp or 0)) then slot = 17 end
+		local saved = imbueSaved()
+		if saved["last" .. slot] == key then return end
+		saved["last" .. slot] = key
+		if ns.RebuffRebuild then ns.RebuffRebuild() end -- "Last used" now names this imbue
+	end)
 end
 
 ---------------------------------------------------------------- the class's buffs
@@ -239,7 +344,14 @@ local function buildEntries()
 						chosen[who] = pref
 					end
 				end
-				entries[#entries + 1] = { def = def, k = #entries + 1, cast = cast, castIsBase = (cast == spellName(def.id)), chosen = chosen,
+				local how
+				if def.imbue then
+					local n, ic
+					n, ic, how = imbueFor(def.weapon)
+					if n then cast, icon = n, ic end
+				end
+				entries[#entries + 1] = { def = def, k = #entries + 1, cast = cast, how = how,
+					castIsBase = not def.imbue and (cast == spellName(def.id)), chosen = chosen,
 					icon = icon, names = names, ids = all, groupCast = groupCast, groupName = groupName,
 					groupIcon = groupCast and spellIcon(def.group) }
 			end
@@ -324,6 +436,9 @@ local function weaponScan()
 			local has, exp = mh, mhExp
 			if slot == 17 then has, exp = oh, ohExp end
 			if not ok or issecret(has) or issecret(exp) or not hasWeapon(slot) then
+				found[k] = huge
+			elseif e.def.imbue and slot == 17 and not clear(mh) then
+				-- the main hand first: an imbue cast now would land there
 				found[k] = huge
 			elseif has then
 				found[k] = (exp or 0) / 1000
@@ -772,6 +887,12 @@ btn:SetScript("OnEnter", function(self)
 		local n = missing[k] and #missing[k] or 0
 		if n > 0 then GameTooltip:AddDoubleLine(e.cast, n .. " missing", 0.8, 0.8, 0.8, 1, 0.5, 0.3) end
 	end
+	for _, e in ipairs(entries) do
+		if e.def.imbue and e.how and hasWeapon(e.def.weapon) then
+			GameTooltip:AddDoubleLine((e.def.weapon == 17 and "Off hand: " or "Main hand: ") .. e.cast, e.how,
+				0.8, 0.8, 0.8, 0.55, 0.59, 0.65)
+		end
+	end
 	GameTooltip:AddLine("Click or key: cast. Shift-drag: move.", 0.55, 0.59, 0.65)
 	GameTooltip:Show()
 end)
@@ -892,6 +1013,7 @@ events:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
 		end
 		pending = nil
 		if spell then remember(target, spell) end
+		if CLASS == "SHAMAN" and readable(a3) then rememberImbue(a3) end
 		queue()
 		return
 	elseif event == "PLAYER_DEAD" or event == "PLAYER_UNGHOST" or event == "PLAYER_ALIVE" then
@@ -1032,6 +1154,12 @@ function ns.RebuffRefresh()
 	queue()
 end
 
+-- Fresh entries plus a redraw (a shaman's "Last used" imbue changed).
+function ns.RebuffRebuild()
+	buildEntries()
+	queue()
+end
+
 -- Move mode on or off (from ProcFlare's setMoving). In combat the icon stays hidden; the end of
 -- combat redraws it (PLAYER_REGEN_ENABLED).
 function ns.RebuffMove(on)
@@ -1109,6 +1237,26 @@ function ns.RebuffOptions(window, L, R)
 		if i % 2 == 0 then row = row - 24 end
 	end
 	if #defs % 2 == 1 then row = row - 24 end
+	-- shaman: which imbue each hand gets (#30)
+	if CLASS == "SHAMAN" then
+		local function items()
+			local list = { { "AUTO", "Automatic (learned last)" }, { "LAST", "Last used" } }
+			for _, im in ipairs(IMBUES) do list[#list + 1] = { im.key, spellName(im.ranks[1][1]) or im.key } end
+			return list
+		end
+		for i, slot in ipairs({ 16, 17 }) do
+			win:Dropdown(i == 1 and L or R, row - 4, slot == 16 and "Imbue main hand" or "Imbue off hand", 200, items,
+				function() return imbueSaved()[slot] or "AUTO" end,
+				function(v)
+					imbueSaved()[slot] = v
+					buildEntries()
+					ns.RebuffRefresh()
+				end, "Automatic: the imbue whose highest rank you learned last. Last used: the one you put on this hand "
+				.. "yourself. A choice you have not learned yet works like Automatic. An imbue already on the weapon is "
+				.. "never replaced." .. (slot == 17 and " Off hand: only with a weapon there, after the main hand." or ""))
+		end
+		row = row - 52
+	end
 	if #defs == 0 then
 		win:Text(L, row, "Your class has no buffs to keep up.", 488)
 		row = row - 24
