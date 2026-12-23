@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: the "Move icons" tile in the open window switches to "Done moving" and back also when move mode is started with /pfl move or Shift-click on the minimap button.
 - Fix: in "Move icons" the big icon no longer disappears when a buff on you changes.
 - Options > AddOns > ProcFlare > Open: the game's options stay open behind the ProcFlare window. Closing them from the addon tainted the game's panels (blocked actions afterwards).
 - The logo in the game (header of the windows) is round now, without the dark square corners, so it fits every background colour.

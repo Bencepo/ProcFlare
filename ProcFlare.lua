@@ -1145,6 +1145,8 @@ local function setMoving(on)
 		if not ccState then cc:Hide() end
 		drawProcs()
 	end
+	-- the "Move icons" tile follows /pfl move, the minimap button and Done (ns.win: set by buildWindow)
+	if ns.win then ns.win:Refresh() end
 end
 
 doneButton = CreateFrame("Button", nil, anchor, "UIPanelButtonTemplate")
@@ -1354,7 +1356,7 @@ local function buildWindow()
 		{ "list", "Seen procs", showSeenProcs, "Every proc ProcFlare has seen with its spell ID, ready to copy." },
 	}, 54)
 	win:OnRefresh(function() tiles[2]:SetText(moving and "Done moving" or "Move icons") end)
-	doneButton:HookScript("OnClick", function() win:Refresh() end)
+	ns.win = win
 	top:Text(2, -64, "Muting: click \"Move icons\", then right-click a proc. Open this window with /pfl menu.", 490)
 
 	-- collapsible sections, all closed at first
