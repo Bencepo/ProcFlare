@@ -589,7 +589,8 @@ local function hideCC()
 	cc.time:SetText("")
 	cc.count:SetText("")
 	pulse:Stop()
-	cc:Hide()
+	-- move mode keeps the big icon as the handle to drag (setMoving hides it when done)
+	if not moving then cc:Hide() end
 end
 
 local function drawProcs()

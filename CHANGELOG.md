@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: in "Move icons" the big icon no longer disappears when a buff on you changes.
 - Options > AddOns > ProcFlare > Open: the game's options stay open behind the ProcFlare window. Closing them from the addon tainted the game's panels (blocked actions afterwards).
 - The logo in the game (header of the windows) is round now, without the dark square corners, so it fits every background colour.
 - Shared settings window (BencepoUI 20): simpler and faster code, no visible change.
