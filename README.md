@@ -13,6 +13,7 @@
 - **Own sound packs.** Melee and caster, with volume and sound channel.
 - **Proc counter.** Optional: how often each proc fired in this fight and the last one.
 - **Rebuff.** Out of combat, one icon shows your missing class buffs on you and your group (Mark of the Wild, Thorns, Fortitude, Arcane Intellect ...). Each click or key press casts the next one on the next player, with the right rank for low-level players and the party version when enough are missing. In battlegrounds, parties and raids; solo is optional.
+- **Consumables watcher.** In dungeons and raids (and after a ready check), a row of buttons for the flask, elixirs, food, drink and weapon oil or stone your role is missing, following WoW Forever's stacking rules. One click uses the item. Low class reagents show in red.
 
 ## How to use
 

@@ -1689,6 +1689,8 @@ local function buildWindow()
 
 	-- rebuff icon (Rebuff.lua)
 	if ns.RebuffOptions then ns.RebuffOptions(win, L, R) end
+	-- consumables watcher (Consumables.lua)
+	if ns.ConsOptions then ns.ConsOptions(win, L, R) end
 
 	sec = win:Section("style", "Appearance", 56, "palette")
 	sec:Dropdown(L, -6, "Style", 200, UI:StyleChoices(true), function() return db.style or "logo" end, function(v)
@@ -1770,6 +1772,8 @@ SlashCmdList.PROCFLARE = function(msg)
 		print(PREFIX .. "debug " .. (db.debug and "on" or "off"))
 	elseif msg == "move" then setMoving(not moving)
 	elseif msg == "reset" then newFight()
+	elseif msg == "cons" then
+		if ns.ConsDebug then ns.ConsDebug() end
 	elseif msg == "rebuffdebug" then
 		if ns.RebuffDebug then ns.RebuffDebug() end
 	elseif msg == "rebuff" then
@@ -1850,6 +1854,7 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 		drawCounter()
 		if ns.RebuffInit then ns.RebuffInit(db, PREFIX) end
 		pcall(ns.EditModeInit)
+		if ns.ConsInit then ns.ConsInit(db, PREFIX) end
 		registerSettings()
 		registerMinimap()
 		self:RegisterUnitEvent("UNIT_AURA", "player", "target")
