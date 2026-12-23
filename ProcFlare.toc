@@ -20,3 +20,4 @@ ProcFlare.lua
 Rebuff.lua
 Consumables.lua
 ConsBar.lua
+ConsProfiles.lua

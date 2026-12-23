@@ -1,4 +1,52 @@
 <Bindings>
 	<Binding name="CLICK ProcFlareRebuff:LeftButton" header="PROCFLARE" category="ADDONS">
 	</Binding>
+	<Binding name="CLICK ProcFlareConsBarFOOD:LeftButton" header="PROCFLARECONS" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarDRINK:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarCONJURED:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarHEALING:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarHEALTHSTONE:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarMANA:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarRUNE:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarPOTION:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarPROTECTION:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarFLASK:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarELIXIR:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarJUJU:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarSCROLL:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarBANDAGE:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarWEAPON:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarEXPLOSIVE:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarQUEST:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarTRINKET13:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarTRINKET14:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarHEARTH:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarCUSTOM1:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarCUSTOM2:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarCUSTOM3:LeftButton" category="ADDONS">
+	</Binding>
+	<Binding name="CLICK ProcFlareConsBarCUSTOM4:LeftButton" category="ADDONS">
+	</Binding>
 </Bindings>

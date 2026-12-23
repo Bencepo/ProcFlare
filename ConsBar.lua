@@ -14,14 +14,13 @@
 local _, ns = ...
 local floor, max, min = math.floor, math.max, math.min
 local format = string.format
-local ipairs, pairs, pcall, tostring, wipe = ipairs, pairs, pcall, tostring, wipe
+local ipairs, pairs, pcall, tostring, type, wipe = ipairs, pairs, pcall, tostring, type, wipe
 local tsort = table.sort
 local GetTime = GetTime
 local issecret = ns.issecret
 local function readable(v) return not issecret(v) and v ~= nil end
 
 local SIZE, GAP = 36, 4
-local MAX_BUTTONS = 24
 local MAX_PICKS = 20
 local MAX_CUSTOM = 4
 
@@ -37,7 +36,19 @@ local DEFAULTS = {
 	consBarBorder = true,   -- borders in the accent colour (else black)
 	consBarAlphaIn = 100,   -- opacity in combat, percent
 	consBarAlphaOut = 100,  -- opacity out of combat, percent
+	consBarBgAlpha = 75,    -- background opacity, percent
+	-- visibility (#27 part 3)
+	consBarShow = "ALWAYS", -- ALWAYS, COMBAT (only in combat), NOCOMBAT (only out of combat)
+	consBarInstance = false, -- only in dungeons and raids
+	consBarGroup = false,    -- only in a group
+	consBarHideDead = true,  -- hidden while dead
+	consBarHideTaxi = true,  -- hidden on a flight path
 }
+-- profiles (ConsProfiles.lua) hold these, plus the place and the colours
+ns.consKeys = ns.consKeys or {}
+for k in pairs(DEFAULTS) do ns.consKeys[k] = true end
+ns.consKeys.consBarPos, ns.consKeys.consBarBgColor, ns.consKeys.consBarBorderColor = true, true, true
+local BG = { 0.055, 0.063, 0.141 }
 
 -- The kinds, in bar order: key, name, icon when there is nothing to show (samples in Edit Mode).
 local KINDS = {
@@ -50,6 +61,21 @@ local KINDS = {
 }
 local KIND_NAME = {}
 for _, k in ipairs(KINDS) do KIND_NAME[k[1]] = k[2] end
+
+-- Key bindings (Esc > Key Bindings > ProcFlare consumables, Bindings.xml): one per kind, so a key stays
+-- on its kind when other buttons come and go. Each kind has its own button, ProcFlareConsBar<KEY>.
+_G.BINDING_HEADER_PROCFLARECONS = "ProcFlare consumables"
+local function bindName(key) return "CLICK ProcFlareConsBar" .. key .. ":LeftButton" end
+for _, k in ipairs(KINDS) do
+	if k[1] == "TRINKET" then
+		_G["BINDING_NAME_" .. bindName("TRINKET13")] = "Upper trinket"
+		_G["BINDING_NAME_" .. bindName("TRINKET14")] = "Lower trinket"
+	elseif k[1] == "CUSTOM" then
+		for i = 1, 4 do _G["BINDING_NAME_" .. bindName("CUSTOM" .. i)] = "Your own slot " .. i end
+	else
+		_G["BINDING_NAME_" .. bindName(k[1])] = k[2]
+	end
+end
 -- the watcher's kinds and the bar's
 local FROM_WATCHER = { FLASK = "FLASK", ELIXIR = "ELIXIR", SCROLL = "SCROLL", FOOD = "FOOD", CHILI = "FOOD",
 	ALCOHOL = "FOOD", WEAPON = "WEAPON", HEALPOT = "HEALING", MANAPOT = "MANA", BOMB = "EXPLOSIVE" }
@@ -172,10 +198,10 @@ bar:Hide()
 bar.bg = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
 bar.bg:SetPoint("TOPLEFT", -4, 4)
 bar.bg:SetPoint("BOTTOMRIGHT", 4, -4)
-bar.bg:SetColorTexture(0.055, 0.063, 0.141, 0.75)
+bar.bg:SetColorTexture(BG[1], BG[2], BG[3], 0.75)
 bar.bg:Hide()
 
-local buttons = {}
+local buttons = {} -- key (kind, TRINKET13, CUSTOM2 ...) -> button
 local placeholder = false
 local dirty = false -- changed in combat: rebuilt when it ends
 local rebuild, openPicker, closePicker
@@ -229,6 +255,8 @@ local function makeButton(parent, name)
 	b.timer = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	b.timer:SetPoint("TOP", 0, -2)
 	b.timer:SetTextColor(0.45, 0.83, 0.78)
+	b.hotkey = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
+	b.hotkey:SetPoint("TOPLEFT", 2, -2)
 	local T = ns.T
 	if T and T.accent and not (db and db.consBarBorder == false) then
 		b.border:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
@@ -236,9 +264,9 @@ local function makeButton(parent, name)
 	return b
 end
 
-local function barButton(i)
-	if buttons[i] then return buttons[i] end
-	local b = makeButton(bar, "ProcFlareConsBar" .. i)
+local function barButton(key)
+	if buttons[key] then return buttons[key] end
+	local b = makeButton(bar, "ProcFlareConsBar" .. key)
 	b:SetScript("OnEnter", onEnter)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	-- right-click: the picker (the secure part only knows type1)
@@ -246,7 +274,7 @@ local function barButton(i)
 		if down or button ~= "RightButton" or not self.entry or self.entry.kind == "TRINKET" then return end
 		openPicker(self)
 	end)
-	buttons[i] = b
+	buttons[key] = b
 	return b
 end
 
@@ -307,7 +335,7 @@ local function paint(b)
 end
 
 local function paintAll()
-	for _, b in ipairs(buttons) do
+	for _, b in pairs(buttons) do
 		if b:IsShown() then paint(b) end
 	end
 end
@@ -322,7 +350,7 @@ local function entries()
 				local id = GetInventoryItemID("player", slot)
 				local spell = readable(id) and select(2, C_Item.GetItemSpell(id))
 				if readable(spell) and spell then
-					list[#list + 1] = { kind = "TRINKET", id = id, slot = slot, spell = spell }
+					list[#list + 1] = { key = "TRINKET" .. slot, kind = "TRINKET", id = id, slot = slot, spell = spell }
 				end
 			end
 		elseif kind == "CUSTOM" then
@@ -330,20 +358,22 @@ local function entries()
 				local id = d.custom[i]
 				if id then
 					local it = items[id]
-					list[#list + 1] = { kind = "CUSTOM", id = id, spell = it and it.spell, custom = i, pinned = true }
+					list[#list + 1] = { key = "CUSTOM" .. i, kind = "CUSTOM", id = id, spell = it and it.spell, custom = i,
+						pinned = true }
 				end
 			end
-			if #d.custom < MAX_CUSTOM then list[#list + 1] = { kind = "CUSTOM", custom = #d.custom + 1 } end
+			if #d.custom < MAX_CUSTOM then list[#list + 1] = { key = "CUSTOMADD", kind = "CUSTOM", custom = #d.custom + 1 } end
 		else
 			local pin = d.pins[kind] and items[d.pins[kind]]
 			local it = pin or (byKind[kind] and byKind[kind][1])
-			if it then list[#list + 1] = { kind = kind, id = it.id, spell = it.spell, pinned = pin and true } end
+			if it then list[#list + 1] = { key = kind, kind = kind, id = it.id, spell = it.spell, pinned = pin and true } end
 		end
 	end
 	return list
 end
 
-local SAMPLES = { { kind = "FLASK", id = 13510 }, { kind = "ELIXIR", id = 13452 }, { kind = "FOOD", id = 13928 } }
+local SAMPLES = { { key = "FLASK", kind = "FLASK", id = 13510 }, { key = "ELIXIR", kind = "ELIXIR", id = 13452 },
+	{ key = "FOOD", kind = "FOOD", id = 13928 } }
 
 -- Button i: along the direction, a new row (or column) after "per row" buttons.
 local CORNER = { RIGHT = "TOPLEFT", LEFT = "TOPRIGHT", DOWN = "TOPLEFT", UP = "BOTTOMLEFT" }
@@ -360,12 +390,47 @@ local function place(b, i)
 	b:SetSize(size, size)
 	b:ClearAllPoints()
 	b:SetPoint(CORNER[dir], bar, CORNER[dir], x, y)
-	local T = ns.T
-	if db.consBarBorder ~= false and T and T.accent then
-		b.border:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
+	local col = ns.ConsBarBorderColor()
+	b.border:SetColorTexture(col[1], col[2], col[3], 1)
+	local key = GetBindingKey and GetBindingKey(bindName(b.entry and b.entry.key or ""))
+	if type(key) == "string" then
+		b.hotkey:SetText(GetBindingText and GetBindingText(key) or key)
 	else
-		b.border:SetColorTexture(0, 0, 0, 1)
+		b.hotkey:SetText("")
 	end
+end
+
+-- Border colour: your own, else the window's accent; black with "Coloured borders" off.
+function ns.ConsBarBorderColor()
+	if db.consBarBorder == false then return { 0, 0, 0 } end
+	local T = ns.T
+	return db.consBarBorderColor or (T and T.accent) or { 0.27, 0.83, 0.78 }
+end
+
+-- When the bar shows: the game's secure visibility for combat, group and death (it switches in combat
+-- too); instance and flight path are looked at out of combat.
+local function visibility(n)
+	if placeholder then return "show" end
+	if not db.consBar or n == 0 then return "hide" end
+	if db.consBarInstance then
+		local _, itype = IsInInstance()
+		if itype ~= "party" and itype ~= "raid" then return "hide" end
+	end
+	if db.consBarHideTaxi and UnitOnTaxi("player") then return "hide" end
+	local c = ""
+	if db.consBarHideDead then c = c .. "[@player,dead] hide; " end
+	if db.consBarGroup then c = c .. "[nogroup] hide; " end
+	if db.consBarShow == "COMBAT" then c = c .. "[nocombat] hide; "
+	elseif db.consBarShow == "NOCOMBAT" then c = c .. "[combat] hide; " end
+	return c .. "show"
+end
+local shownBy
+local function setVisibility(n)
+	local v = visibility(n)
+	if v == shownBy then return end
+	shownBy = v
+	---@diagnostic disable-next-line: undefined-field
+	_G.RegisterStateDriver(bar, "visibility", v)
 end
 
 -- Opacity in and out of combat (no secure change: also in combat).
@@ -382,30 +447,31 @@ rebuild = function()
 	end
 	dirty = false
 	if not db.consBar then
-		for _, b in ipairs(buttons) do setAction(b, nil) end
-		bar:Hide()
+		for _, b in pairs(buttons) do setAction(b, nil) end
+		setVisibility(0)
 		return
 	end
 	scan()
 	readAuras()
 	local list = entries()
 	if placeholder and #list <= 1 then list = SAMPLES end
-	local n = min(#list, MAX_BUTTONS)
-	for i = 1, MAX_BUTTONS do
-		local b = (i <= n and barButton(i)) or buttons[i]
-		if b then
-			local r = i <= n and list[i] or nil
-			b.entry = r
-			if r then
-				setAction(b, not placeholder and r or nil)
-				b.icon:SetTexture(r.id and C.itemIcon(r.id) or "Interface\\PaperDollInfoFrame\\UI-Backpack-EmptySlot")
-				place(b, i)
-				b:Show()
-				paint(b)
-			else
-				setAction(b, nil)
-				b:Hide()
-			end
+	local n = #list
+	local used = {}
+	for i, r in ipairs(list) do
+		local b = barButton(r.key)
+		used[r.key] = true
+		b.entry = r
+		setAction(b, not placeholder and r or nil)
+		b.icon:SetTexture(r.id and C.itemIcon(r.id) or "Interface\\PaperDollInfoFrame\\UI-Backpack-EmptySlot")
+		place(b, i)
+		b:Show()
+		paint(b)
+	end
+	for key, b in pairs(buttons) do
+		if not used[key] then
+			b.entry = nil
+			setAction(b, nil)
+			b:Hide()
 		end
 	end
 	-- rows and columns: along the direction up to "per row", then the next row
@@ -416,9 +482,11 @@ rebuild = function()
 	local w, h = along * (size + gap) - gap, across * (size + gap) - gap
 	if vertical then w, h = h, w end
 	bar:SetSize(w, h)
+	local bg = db.consBarBgColor or BG
+	bar.bg:SetColorTexture(bg[1], bg[2], bg[3], (db.consBarBgAlpha or 75) / 100)
 	bar.bg:SetShown(db.consBarBack and true or false)
 	ns.ConsBarAlpha()
-	bar:SetShown(n > 0)
+	setVisibility(n)
 	-- spell texts not loaded yet: once more in a moment
 	if pending and retries < 10 then
 		retries = retries + 1
@@ -600,6 +668,9 @@ events:SetScript("OnEvent", function(_, event, unit)
 		return
 	elseif event == "UNIT_INVENTORY_CHANGED" and unit ~= "player" then
 		return
+	elseif event == "PLAYER_CONTROL_LOST" then
+		-- a flight path takes a moment to show in UnitOnTaxi
+		C_Timer.After(1, queue)
 	end
 	queue()
 end)
@@ -614,13 +685,14 @@ function ns.ConsBarInit(saved, prefix)
 	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_AURA",
 		"BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN", "UNIT_INVENTORY_CHANGED",
 		"PLAYER_EQUIPMENT_CHANGED", "SPELLS_CHANGED", "SKILL_LINES_CHANGED", "PLAYER_LEVEL_UP",
-		"GROUP_ROSTER_UPDATE", "CHARACTER_POINTS_CHANGED", "SPELL_DATA_LOAD_RESULT" }) do
+		"GROUP_ROSTER_UPDATE", "CHARACTER_POINTS_CHANGED", "SPELL_DATA_LOAD_RESULT", "ZONE_CHANGED_NEW_AREA",
+		"PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "UPDATE_BINDINGS" }) do
 		pcall(events.RegisterEvent, events, e)
 	end
 	-- buff timers count down
 	C_Timer.NewTicker(1, function()
 		if bar:IsShown() then
-			for _, b in ipairs(buttons) do
+			for _, b in pairs(buttons) do
 				if b:IsShown() and b.entry and b.entry.id then paint(b) end
 			end
 		end
@@ -671,9 +743,23 @@ function ns.ConsBarDebug()
 	end
 end
 
--- Settings: a section of ProcFlare's window.
+-- After a profile switch or import: place, layout and items again.
+-- Defaults for what a loaded profile does not hold.
+function ns.ConsBarDefaults()
+	for k, v in pairs(DEFAULTS) do
+		if db[k] == nil then db[k] = v end
+	end
+end
+
+function ns.ConsBarRefresh()
+	shownBy = nil
+	applyLayout()
+	rebuild()
+end
+
+-- Settings: two sections of ProcFlare's window, the bar and when it shows.
 function ns.ConsBarOptions(win, L, R)
-	local sec = win:Section("consbar", "Consumables bar", 268, "list")
+	local sec = win:Section("consbar", "Consumables bar", 304, "list")
 	local function set(key, layout)
 		return function(v)
 			db[key] = v
@@ -681,17 +767,17 @@ function ns.ConsBarOptions(win, L, R)
 			rebuild()
 		end
 	end
+	local function pct(v) return v .. " %" end
 	sec:Check(L, -8, "Consumables bar", "A bar with one button per kind of consumable: the best item in your bags, "
 		.. "its count, cooldown and buff time. Left-click uses it; right-click chooses the item. Only items your "
-		.. "character can use.", function() return db.consBar end, function(v)
+		.. "character can use. Key bindings: Esc > Key Bindings > ProcFlare consumables.",
+		function() return db.consBar end, function(v)
 			db.consBar = v
 			closePicker()
 			rebuild()
 		end)
-	sec:Slider(R, -12, "Bar size", 50, 200, 10, function() return db.consBarScale end, function(v)
-		db.consBarScale = v
-		applyLayout()
-	end, "Size of the consumables bar in percent.", 170, function(v) return v .. " %" end)
+	sec:Slider(R, -12, "Bar size", 50, 200, 10, function() return db.consBarScale end, set("consBarScale", true),
+		"Size of the whole bar in percent.", 170, pct)
 	sec:Dropdown(L, -48, "Direction", 170, { { "RIGHT", "Left to right" }, { "LEFT", "Right to left" },
 		{ "DOWN", "Top to bottom" }, { "UP", "Bottom to top" } }, function() return db.consBarDir end, set("consBarDir"),
 		"The way the buttons run. After \"Per row\" buttons a new row (or column) starts.")
@@ -704,15 +790,45 @@ function ns.ConsBarOptions(win, L, R)
 	sec:Slider(L, -144, "Opacity in combat", 0, 100, 5, function() return db.consBarAlphaIn end, function(v)
 		db.consBarAlphaIn = v
 		ns.ConsBarAlpha()
-	end, "How solid the bar is in combat. 0: invisible, but still clickable and its key bindings work.", 170,
-		function(v) return v .. " %" end)
+	end, "How solid the bar is in combat. 0: invisible, but still clickable and its key bindings work.", 170, pct)
 	sec:Slider(R, -144, "Opacity out of combat", 0, 100, 5, function() return db.consBarAlphaOut end, function(v)
 		db.consBarAlphaOut = v
 		ns.ConsBarAlpha()
-	end, "How solid the bar is out of combat.", 170, function(v) return v .. " %" end)
-	sec:Check(L, -188, "Background", "A dark background behind the bar.", function() return db.consBarBack end,
-		set("consBarBack"))
-	sec:Check(R, -188, "Coloured borders", "Button borders in the window's accent colour; off: black.",
-		function() return db.consBarBorder end, set("consBarBorder"))
-	sec:Text(L, -224, "Right-click a button to choose its item. Place it: Esc > Edit Mode.", 380)
+	end, "How solid the bar is out of combat.", 170, pct)
+	sec:Check(L, -188, "Background", "A background behind the bar, in the colour and opacity below.",
+		function() return db.consBarBack end, set("consBarBack"))
+	sec:Check(R, -188, "Coloured borders", "Button borders in the colour below (the window's accent until you pick "
+		.. "one); off: black.", function() return db.consBarBorder end, set("consBarBorder"))
+	sec:Swatch(L, -222, "Background colour", "The colour behind the bar.",
+		function() return db.consBarBgColor or BG end, function(c)
+			db.consBarBgColor = { c[1], c[2], c[3] }
+			rebuild()
+		end)
+	sec:Swatch(R, -222, "Border colour", "The colour of the button borders.",
+		function() return ns.ConsBarBorderColor() end, function(c)
+			db.consBarBorderColor = { c[1], c[2], c[3] }
+			rebuild()
+		end)
+	sec:Slider(L, -250, "Background opacity", 0, 100, 5, function() return db.consBarBgAlpha end, set("consBarBgAlpha"),
+		"How solid the background is.", 170, pct)
+	local reset = sec:Button("Default colours", 140, function()
+		db.consBarBgColor, db.consBarBorderColor = nil, nil
+		rebuild()
+		if ns.win then ns.win:Refresh() end
+	end, "Background and borders in ProcFlare's colours again.")
+	reset:SetPoint("TOPLEFT", R, -262)
+
+	local vis = win:Section("consbarshow", "Consumables bar: when it shows", 132, "eye")
+	vis:Dropdown(L, -6, "Show", 200, { { "ALWAYS", "Always" }, { "COMBAT", "Only in combat" },
+		{ "NOCOMBAT", "Only out of combat" } }, function() return db.consBarShow end, set("consBarShow"),
+		"In combat the bar shows and hides by itself; its key bindings work while it is hidden.")
+	vis:Check(R, -8, "Only in dungeons and raids", "Hidden outside instances.", function() return db.consBarInstance end,
+		set("consBarInstance"))
+	vis:Check(R, -36, "Only in a group", "Hidden while you play alone.", function() return db.consBarGroup end,
+		set("consBarGroup"))
+	vis:Check(L, -56, "Hidden while dead", "Also as a ghost.", function() return db.consBarHideDead end,
+		set("consBarHideDead"))
+	vis:Check(R, -64, "Hidden on a flight path", nil, function() return db.consBarHideTaxi end, set("consBarHideTaxi"))
+	vis:Text(L, -96, "Right-click a button to choose its item. Place it: Esc > Edit Mode. "
+		.. "Keys: Esc > Key Bindings > ProcFlare consumables.", 420)
 end

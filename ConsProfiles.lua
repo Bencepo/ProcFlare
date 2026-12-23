@@ -1,0 +1,264 @@
+-- ProcFlare: Consumables profiles
+-- Copyright (c) 2026 Bencepo. All rights reserved.
+--
+-- Profiles for the consumables watcher and bar (#27, part 3; Ben 1a to 4a): a profile holds their
+-- settings, places and colours (the keys in ns.consKeys), nothing of the proc alerts or Rebuff. Each
+-- character picks one; new characters use "Default", which all of them share until they pick another.
+-- The items chosen in the bar's picker and your own slots stay with the character (db.consBarChars).
+--
+-- The live settings stay where the watcher and the bar read them (db.cons...). The profile is loaded
+-- into them at login and on a switch, and saved from them at logout and before a switch.
+--
+-- Export and import: a line of text, "PFC1;" then key=value pairs. Only known keys with the type of
+-- their default are taken; nothing is run.
+
+local _, ns = ...
+local format = string.format
+local ipairs, pairs, tonumber, tostring, type = ipairs, pairs, tonumber, tostring, type
+local tsort, tconcat = table.sort, table.concat
+
+local DEFAULT = "Default"
+-- the choices a text setting may take (anything else in an import is left out)
+local ENUMS = {
+	consRole = { auto = true, TANK = true, HEALER = true, MELEE = true, CASTER = true },
+	consBarDir = { RIGHT = true, LEFT = true, DOWN = true, UP = true },
+	consBarShow = { ALWAYS = true, COMBAT = true, NOCOMBAT = true },
+}
+local PREFIX_EXPORT = "PFC1;"
+local db, PREFIX
+
+local function charKey() return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?") end
+
+local function copy(v)
+	if type(v) ~= "table" then return v end
+	local t = {}
+	for i, x in ipairs(v) do t[i] = x end
+	return t
+end
+
+local function current()
+	return db.consProfileOf[charKey()] or DEFAULT
+end
+
+-- live settings -> the profile, and back
+local function save(name)
+	local p = {}
+	for k in pairs(ns.consKeys) do p[k] = copy(db[k]) end
+	db.consProfiles[name] = p
+end
+local function load(name)
+	local p = db.consProfiles[name] or {}
+	for k in pairs(ns.consKeys) do db[k] = copy(p[k]) end
+end
+
+function ns.ConsProfilesInit(saved, prefix)
+	db, PREFIX = saved, prefix
+	db.consProfiles = db.consProfiles or {}
+	db.consProfileOf = db.consProfileOf or {}
+	-- the first time: the settings as they are become "Default"
+	if not db.consProfiles[DEFAULT] then save(DEFAULT) end
+	local name = current()
+	if not db.consProfiles[name] then
+		name = DEFAULT
+		db.consProfileOf[charKey()] = nil
+	end
+	load(name)
+	local f = CreateFrame("Frame")
+	f:RegisterEvent("PLAYER_LOGOUT")
+	f:SetScript("OnEvent", function() save(current()) end)
+end
+
+-- the defaults of the watcher and the bar fill what a loaded profile does not hold
+local function apply()
+	if ns.ConsRefresh then ns.ConsRefresh() end
+	if ns.ConsBarRefresh then ns.ConsBarRefresh() end
+	if ns.win then ns.win:Refresh() end
+end
+local function reloadDefaults()
+	-- ConsInit and ConsBarInit fill missing keys; run them again only for the defaults
+	if ns.ConsDefaults then ns.ConsDefaults() end
+	if ns.ConsBarDefaults then ns.ConsBarDefaults() end
+end
+
+local function switch(name)
+	if InCombatLockdown() then
+		print((PREFIX or "ProcFlare: ") .. "profiles change only out of combat.")
+		return false
+	end
+	save(current())
+	db.consProfileOf[charKey()] = (name ~= DEFAULT) and name or nil
+	load(name)
+	reloadDefaults()
+	apply()
+	return true
+end
+
+local function names()
+	local list = {}
+	for name in pairs(db.consProfiles) do list[#list + 1] = name end
+	tsort(list, function(a, b)
+		if a == DEFAULT or b == DEFAULT then return a == DEFAULT end
+		return a:lower() < b:lower()
+	end)
+	return list
+end
+
+local function cleanName(text)
+	local name = type(text) == "string" and text:gsub("[;=|]", ""):match("^%s*(.-)%s*$") or ""
+	if #name > 32 then name = name:sub(1, 32) end
+	return name
+end
+
+-- a name not taken yet: "Imported", "Imported 2" ...
+local function freeName(base)
+	local name, n = base, 1
+	while db.consProfiles[name] do
+		n = n + 1
+		name = base .. " " .. n
+	end
+	return name
+end
+
+---------------------------------------------------------------- export and import
+local function encode(v)
+	local t = type(v)
+	if t == "boolean" then return v and "b1" or "b0" end
+	if t == "number" then return "n" .. tostring(v) end
+	if t == "string" then return "s" .. v:gsub("[;=|]", "") end
+	if t == "table" then
+		local parts = {}
+		for i, x in ipairs(v) do
+			if type(x) ~= "number" then return nil end
+			parts[i] = format("%.4g", x)
+		end
+		return "t" .. tconcat(parts, ",")
+	end
+	return nil
+end
+
+local function decode(s)
+	local t, rest = s:sub(1, 1), s:sub(2)
+	if t == "b" then
+		if rest == "1" then return true elseif rest == "0" then return false end
+	elseif t == "n" then
+		local n = tonumber(rest)
+		if n and n == n and n > -1e6 and n < 1e6 then return n end
+	elseif t == "s" then
+		if #rest <= 32 then return rest end
+	elseif t == "t" then
+		local list = {}
+		for x in rest:gmatch("[^,]+") do
+			local n = tonumber(x)
+			if not n or n ~= n or n <= -1e6 or n >= 1e6 then return nil end
+			list[#list + 1] = n
+		end
+		if #list >= 2 and #list <= 4 then return list end
+	end
+	return nil
+end
+
+local function exportString()
+	save(current())
+	local p = db.consProfiles[current()]
+	local keys = {}
+	for k in pairs(p) do keys[#keys + 1] = k end
+	tsort(keys)
+	local parts = {}
+	for _, k in ipairs(keys) do
+		local e = encode(p[k])
+		if e then parts[#parts + 1] = k .. "=" .. e end
+	end
+	return PREFIX_EXPORT .. tconcat(parts, ";")
+end
+
+-- A pasted line -> a profile table, or nil and why not. Values must match the type of the live setting.
+local function importString(text)
+	if type(text) ~= "string" then return nil, "nothing pasted" end
+	text = text:gsub("%s", "")
+	if text:sub(1, #PREFIX_EXPORT) ~= PREFIX_EXPORT then return nil, "not a ProcFlare consumables profile" end
+	local p, n = {}, 0
+	for pair in text:sub(#PREFIX_EXPORT + 1):gmatch("[^;]+") do
+		local k, v = pair:match("^([%w_]+)=(.+)$")
+		if k and ns.consKeys[k] then
+			local value = decode(v)
+			local want = db[k] ~= nil and type(db[k]) or "table" -- unset: a place or a colour
+			if value ~= nil and type(value) == want and not (ENUMS[k] and not ENUMS[k][value]) then
+				p[k] = value
+				n = n + 1
+			end
+		end
+	end
+	if n == 0 then return nil, "no settings found" end
+	return p
+end
+
+---------------------------------------------------------------- settings
+function ns.ConsProfileOptions(win, L, R)
+	local UI, T = ns.UI or (LibStub and LibStub("BencepoUI-1.0", true)), ns.T
+	local sec = win:Section("consprofiles", "Consumables profiles", 112, "layers")
+	sec:Dropdown(L, -6, "Profile", 200, function()
+		local items = {}
+		for _, name in ipairs(names()) do items[#items + 1] = { name, name } end
+		return items
+	end, current, function(name) switch(name) end,
+		"The settings of the consumables watcher and bar this character uses. Items you chose in the bar's picker "
+		.. "and your own slots stay with the character.")
+	local function ask(o)
+		if UI and UI.Confirm then UI:Confirm(T, o) end
+	end
+	local new = sec:Button("New", 90, function()
+		ask({ title = "ProcFlare", text = "Name of the new profile (a copy of the current one):", key = "procflare-profile",
+			accept = "Create", edit = { default = freeName("Profile"), max = 32 },
+			onAccept = function(_, text)
+				local name = cleanName(text)
+				if name == "" or db.consProfiles[name] then
+					print((PREFIX or "ProcFlare: ") .. "that name is empty or taken.")
+					return
+				end
+				save(current())
+				db.consProfiles[name] = {}
+				for k, v in pairs(db.consProfiles[current()]) do db.consProfiles[name][k] = copy(v) end
+				switch(name)
+			end })
+	end, "A new profile, starting as a copy of the current one.", "layers")
+	new:SetPoint("TOPLEFT", R, -8)
+	local del = sec:Button("Delete", 90, function()
+		local name = current()
+		if name == DEFAULT then
+			print((PREFIX or "ProcFlare: ") .. "\"Default\" cannot be deleted.")
+			return
+		end
+		ask({ title = "ProcFlare", text = "Delete the profile \"%s\"? Characters using it go back to \"Default\".",
+			args = { name }, key = "procflare-profile", accept = "Delete",
+			onAccept = function()
+				if not switch(DEFAULT) then return end
+				db.consProfiles[name] = nil
+				for char, p in pairs(db.consProfileOf) do
+					if p == name then db.consProfileOf[char] = nil end
+				end
+				if ns.win then ns.win:Refresh() end
+			end })
+	end, "Deletes the current profile (not \"Default\").", "trash")
+	del:SetPoint("TOPLEFT", R + 100, -8)
+	local exp = sec:Button("Export", 110, function()
+		ask({ title = "ProcFlare", text = "Copy this line (Ctrl+C) and share it:", key = "procflare-profile",
+			accept = "Done", edit = { default = exportString() } })
+	end, "The current profile as a line of text, to share or keep.", "export")
+	exp:SetPoint("TOPLEFT", L, -56)
+	local imp = sec:Button("Import", 110, function()
+		ask({ title = "ProcFlare", text = "Paste a profile line (Ctrl+V). It becomes a new profile.", key = "procflare-profile",
+			accept = "Import", edit = { default = "" },
+			onAccept = function(_, text)
+				local p, why = importString(text)
+				if not p then
+					print((PREFIX or "ProcFlare: ") .. "import failed: " .. why .. ".")
+					return
+				end
+				local name = freeName("Imported")
+				db.consProfiles[name] = p
+				if switch(name) then print((PREFIX or "ProcFlare: ") .. "imported as \"" .. name .. "\".") end
+			end })
+	end, "A profile someone shared with you, as a new profile.", "copy")
+	imp:SetPoint("TOPLEFT", L + 120, -56)
+	sec:Text(R, -56, "Proc alerts and Rebuff keep their own settings.", 200)
+end
