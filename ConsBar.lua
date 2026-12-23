@@ -1,0 +1,633 @@
+-- ProcFlare: Consumables bar
+-- Copyright (c) 2026 Bencepo. All rights reserved.
+--
+-- The consumables bar (#27, part 2): one secure button per kind of consumable (food, drink, potions,
+-- flasks, elixirs, scrolls, bandages, weapon oils, explosives, quest items, trinkets, hearthstone and
+-- slots of your own), each with the best item in your bags, its count, its cooldown and the time left
+-- on its buff. Right-click a button for its picker: left-click there keeps an item on the button,
+-- right-click uses it once.
+--
+-- Like the watcher (Consumables.lua) everything is read from the game: the kind of an item from its
+-- use spell's description and its item class, what it is worth from the item level and the stats your
+-- role wants. No item lists. Attributes of the secure buttons change only out of combat.
+
+local _, ns = ...
+local floor, max, min = math.floor, math.max, math.min
+local format = string.format
+local ipairs, pairs, pcall, tostring, wipe = ipairs, pairs, pcall, tostring, wipe
+local tsort = table.sort
+local GetTime = GetTime
+local issecret = ns.issecret
+local function readable(v) return not issecret(v) and v ~= nil end
+
+local SIZE, GAP = 36, 4
+local MAX_BUTTONS = 24
+local MAX_PICKS = 20
+local MAX_CUSTOM = 4
+
+local DEFAULTS = {
+	consBar = false,     -- the bar
+	consBarScale = 100,  -- size in percent
+}
+
+-- The kinds, in bar order: key, name, icon when there is nothing to show (samples in Edit Mode).
+local KINDS = {
+	{ "FOOD", "Food" }, { "DRINK", "Drink" }, { "CONJURED", "Conjured food and water" },
+	{ "HEALING", "Healing potion" }, { "HEALTHSTONE", "Healthstone" }, { "MANA", "Mana potion" },
+	{ "RUNE", "Rune" }, { "POTION", "Other potion" }, { "PROTECTION", "Protection potion" },
+	{ "FLASK", "Flask" }, { "ELIXIR", "Elixir" }, { "JUJU", "Juju" }, { "SCROLL", "Scroll" },
+	{ "BANDAGE", "Bandage" }, { "WEAPON", "Weapon oil or stone" }, { "EXPLOSIVE", "Explosive" },
+	{ "QUEST", "Quest item" }, { "TRINKET", "Trinket" }, { "HEARTH", "Hearthstone" }, { "CUSTOM", "Your own slot" },
+}
+local KIND_NAME = {}
+for _, k in ipairs(KINDS) do KIND_NAME[k[1]] = k[2] end
+-- the watcher's kinds and the bar's
+local FROM_WATCHER = { FLASK = "FLASK", ELIXIR = "ELIXIR", SCROLL = "SCROLL", FOOD = "FOOD", CHILI = "FOOD",
+	ALCOHOL = "FOOD", WEAPON = "WEAPON", HEALPOT = "HEALING", MANAPOT = "MANA", BOMB = "EXPLOSIVE" }
+
+local db, PREFIX
+local C -- ns.Cons, the watcher's readers
+
+-- Saved per character: items kept on a button (pins) and your own slots.
+local function charData()
+	local key = (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
+	db.consBarChars = db.consBarChars or {}
+	local d = db.consBarChars[key]
+	if not d then
+		d = { pins = {}, custom = {} }
+		db.consBarChars[key] = d
+	end
+	return d
+end
+
+---------------------------------------------------------------- reading the bags
+-- The kind of an item on the bar, from its use spell's description (lower case), item class and name.
+local function kindOf(id, e, classId, subId, name)
+	local t = e.text
+	if t:find("returns you to", 1, true) then return "HEARTH" end
+	if t:find("restores %d+ life") or name:find("Healthstone", 1, true) then return "HEALTHSTONE" end
+	if t:find("at the cost of", 1, true) and t:find("mana", 1, true) then return "RUNE" end
+	if t:find("absorbs %d+ to %d+") then return "PROTECTION" end
+	if name:find("^Juju") then return "JUJU" end
+	if (classId == 0 and subId == 7) or t:find("heals %d+ damage over") then return "BANDAGE" end
+	if name:find("^Conjured") and t:find(" over ", 1, true) then return "CONJURED" end
+	local w = FROM_WATCHER[C.kindOf(id, e) or ""]
+	if w then return w end
+	if t:find("restores %d+ health over") or t:find("restores %d+ health and %d+ mana over") then return "FOOD" end
+	if t:find("restores %d+ mana over") then return "DRINK" end
+	if classId == 12 then return "QUEST" end
+	if classId == 0 and not t:find("poison", 1, true) then return "POTION" end
+	return nil
+end
+
+local items = {}   -- item id -> { id, spell, kind, effect, level }
+local byKind = {}  -- kind -> { items }, best first
+local pending = false
+local retries = 0 -- spell texts still loading: rebuilt again, a few times
+local function better(want)
+	return function(a, b)
+		local ua, ub = false, false
+		for k in pairs(a.effect.stats) do if want[k] then ua = true end end
+		for k in pairs(b.effect.stats) do if want[k] then ub = true end end
+		if ua ~= ub then return ua end
+		-- food: Well Fed before plain food
+		local fa, fb = a.effect.text:find("well fed", 1, true) ~= nil, b.effect.text:find("well fed", 1, true) ~= nil
+		if fa ~= fb then return fa end
+		if a.level ~= b.level then return a.level > b.level end
+		return a.id < b.id
+	end
+end
+local function scan()
+	wipe(items)
+	wipe(byKind)
+	pending = false
+	if not (C and C_Container and C_Container.GetContainerNumSlots) then return end
+	-- stones and weightstones only for the main hand they fit (sharp or blunt)
+	local weapon = GetInventoryItemID("player", 16)
+	local wsub = readable(weapon) and select(7, C_Item.GetItemInfoInstant(weapon))
+	for bag = 0, 4 do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+			local id = C_Container.GetContainerItemID(bag, slot)
+			if readable(id) and not items[id] then
+				local _, spell = C_Item.GetItemSpell(id)
+				if readable(spell) then
+					local e = C.effectOf(spell)
+					if not e then
+						pending = true
+					else
+						local _, _, _, _, _, classId, subId = C_Item.GetItemInfoInstant(id)
+						local kind = kindOf(id, e, classId, subId, C.itemName(id))
+						local t = e.text
+						if kind == "WEAPON" and wsub and ((t:find("blunt", 1, true) and not C.BLUNT[wsub])
+							or (t:find("sharp", 1, true) and C.BLUNT[wsub])) then
+							kind = nil
+						end
+						if kind and C.usable(id, bag, slot) then
+							local level = select(4, C_Item.GetItemInfo(id))
+							local it = { id = id, spell = spell, kind = kind, effect = e, level = tonumber(level) or 0 }
+							items[id] = it
+							byKind[kind] = byKind[kind] or {}
+							local list = byKind[kind]
+							list[#list + 1] = it
+						end
+					end
+				end
+			end
+		end
+	end
+	local sorter = better(C.want() or {})
+	for _, list in pairs(byKind) do tsort(list, sorter) end
+end
+
+-- Your buffs, for the timers: use spell id -> expiration, aura name -> expiration.
+local bySpell, byName = {}, {}
+local function readAuras()
+	wipe(bySpell)
+	wipe(byName)
+	for i = 1, 40 do
+		local a = ns.AuraAt("player", i, "HELPFUL")
+		if a == nil then break end
+		if a and readable(a.spellId) and readable(a.name) and readable(a.expirationTime) and a.expirationTime > 0 then
+			bySpell[a.spellId] = a.expirationTime
+			byName[a.name] = a.expirationTime
+		end
+	end
+end
+
+---------------------------------------------------------------- the bar
+local bar = CreateFrame("Frame", "ProcFlareConsBar", UIParent)
+bar:SetSize(SIZE, SIZE)
+bar:SetMovable(true)
+bar:SetClampedToScreen(true)
+bar:Hide()
+
+local buttons = {}
+local placeholder = false
+local dirty = false -- changed in combat: rebuilt when it ends
+local rebuild, openPicker, closePicker
+
+local function remaining(exp)
+	local left = exp - GetTime()
+	if left <= 0 then return "" end
+	if left >= 3600 then return format("%dh", floor(left / 3600)) end
+	if left >= 60 then return format("%dm", floor(left / 60)) end
+	return format("%d", floor(left))
+end
+
+local function onEnter(self)
+	local r = self.entry
+	if not r then return end
+	GameTooltip:SetOwner(self, "ANCHOR_TOP")
+	if r.slot then
+		GameTooltip:SetInventoryItem("player", r.slot)
+	elseif r.id then
+		GameTooltip:SetItemByID(r.id)
+	else
+		GameTooltip:AddLine(KIND_NAME[r.kind])
+		GameTooltip:AddLine("An empty slot of your own.", 0.8, 0.8, 0.8, true)
+	end
+	if r.id and r.kind ~= "TRINKET" then
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine((r.pinned and "Kept on the bar: " or "Best in your bags: ") .. KIND_NAME[r.kind], 0.45, 0.83, 0.78)
+	end
+	if r.kind ~= "TRINKET" then
+		GameTooltip:AddLine(r.id and "Left-click: use. Right-click: choose the item." or "Right-click: choose an item.",
+			0.55, 0.59, 0.65, true)
+	end
+	GameTooltip:Show()
+end
+
+local function makeButton(parent, name)
+	local b = CreateFrame("Button", name, parent, "SecureActionButtonTemplate")
+	b:SetSize(SIZE, SIZE)
+	b:RegisterForClicks("AnyUp", "AnyDown")
+	b.border = b:CreateTexture(nil, "BACKGROUND")
+	b.border:SetPoint("TOPLEFT", -1, 1)
+	b.border:SetPoint("BOTTOMRIGHT", 1, -1)
+	b.border:SetColorTexture(0, 0, 0, 1)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetAllPoints()
+	b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+	b.cd:SetAllPoints()
+	b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+	b.count:SetPoint("BOTTOMRIGHT", -2, 2)
+	b.timer = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	b.timer:SetPoint("TOP", 0, -2)
+	b.timer:SetTextColor(0.45, 0.83, 0.78)
+	local T = ns.T
+	if T and T.accent then b.border:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1) end
+	return b
+end
+
+local function barButton(i)
+	if buttons[i] then return buttons[i] end
+	local b = makeButton(bar, "ProcFlareConsBar" .. i)
+	b:SetScript("OnEnter", onEnter)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	-- right-click: the picker (the secure part only knows type1)
+	b:SetScript("PostClick", function(self, button, down)
+		if down or button ~= "RightButton" or not self.entry or self.entry.kind == "TRINKET" then return end
+		openPicker(self)
+	end)
+	buttons[i] = b
+	return b
+end
+
+-- What a button uses: an item from the bags, a trinket slot, or a weapon oil on the main hand.
+local function setAction(b, r, button)
+	local n = button or 1
+	if not r or not r.id then
+		b:SetAttribute("type" .. n, nil)
+	elseif r.slot then
+		b:SetAttribute("type" .. n, "item")
+		b:SetAttribute("item" .. n, tostring(r.slot))
+	elseif r.kind == "WEAPON" then
+		b:SetAttribute("type" .. n, "macro")
+		b:SetAttribute("macrotext" .. n, "/use item:" .. r.id .. "\n/use 16")
+	else
+		b:SetAttribute("type" .. n, "item")
+		b:SetAttribute("item" .. n, "item:" .. r.id)
+	end
+end
+
+-- Count, cooldown and buff time: also in combat (no attributes).
+local function paint(b)
+	local r = b.entry
+	if not r or not r.id then
+		b.count:SetText("")
+		b.timer:SetText("")
+		b.cd:Clear()
+		return
+	end
+	local start, duration, enable
+	if r.slot then
+		start, duration, enable = GetInventoryItemCooldown("player", r.slot)
+		b.count:SetText("")
+	else
+		start, duration, enable = C_Container.GetItemCooldown(r.id)
+		local c = C.itemCount(r.id)
+		local known = readable(c)
+		b.count:SetText(known and c > 1 and tostring(c) or "")
+		b.icon:SetDesaturated(known and c == 0 or placeholder)
+	end
+	if readable(start) and readable(duration) and readable(enable) and enable ~= 0 and enable ~= false
+		and duration > 1.5 then
+		b.cd:SetCooldown(start, duration)
+	else
+		b.cd:Clear()
+	end
+	local exp
+	if r.kind == "WEAPON" then
+		local has, ms = GetWeaponEnchantInfo()
+		if readable(has) and has and readable(ms) then exp = GetTime() + ms / 1000 end
+	elseif r.spell then
+		exp = bySpell[r.spell] or byName[C_Spell.GetSpellName and C_Spell.GetSpellName(r.spell) or ""]
+		if not exp and r.kind == "FOOD" then
+			for name in pairs(C.FED_NAMES) do exp = exp or byName[name] end
+		end
+	end
+	b.timer:SetText(exp and remaining(exp) or "")
+end
+
+local function paintAll()
+	for _, b in ipairs(buttons) do
+		if b:IsShown() then paint(b) end
+	end
+end
+
+-- The buttons to show: one per kind with an item, the trinkets you can use, your own slots.
+local function entries()
+	local list, d = {}, charData()
+	for _, k in ipairs(KINDS) do
+		local kind = k[1]
+		if kind == "TRINKET" then
+			for _, slot in ipairs({ 13, 14 }) do
+				local id = GetInventoryItemID("player", slot)
+				local spell = readable(id) and select(2, C_Item.GetItemSpell(id))
+				if readable(spell) and spell then
+					list[#list + 1] = { kind = "TRINKET", id = id, slot = slot, spell = spell }
+				end
+			end
+		elseif kind == "CUSTOM" then
+			for i = 1, MAX_CUSTOM do
+				local id = d.custom[i]
+				if id then
+					local it = items[id]
+					list[#list + 1] = { kind = "CUSTOM", id = id, spell = it and it.spell, custom = i, pinned = true }
+				end
+			end
+			if #d.custom < MAX_CUSTOM then list[#list + 1] = { kind = "CUSTOM", custom = #d.custom + 1 } end
+		else
+			local pin = d.pins[kind] and items[d.pins[kind]]
+			local it = pin or (byKind[kind] and byKind[kind][1])
+			if it then list[#list + 1] = { kind = kind, id = it.id, spell = it.spell, pinned = pin and true } end
+		end
+	end
+	return list
+end
+
+local SAMPLES = { { kind = "FLASK", id = 13510 }, { kind = "ELIXIR", id = 13452 }, { kind = "FOOD", id = 13928 } }
+
+rebuild = function()
+	if not db or InCombatLockdown() then
+		dirty = true
+		return
+	end
+	dirty = false
+	if not db.consBar then
+		for _, b in ipairs(buttons) do setAction(b, nil) end
+		bar:Hide()
+		return
+	end
+	scan()
+	readAuras()
+	local list = entries()
+	if placeholder and #list <= 1 then list = SAMPLES end
+	local n = min(#list, MAX_BUTTONS)
+	for i = 1, MAX_BUTTONS do
+		local b = (i <= n and barButton(i)) or buttons[i]
+		if b then
+			local r = i <= n and list[i] or nil
+			b.entry = r
+			if r then
+				setAction(b, not placeholder and r or nil)
+				b.icon:SetTexture(r.id and C.itemIcon(r.id) or "Interface\\PaperDollInfoFrame\\UI-Backpack-EmptySlot")
+				b:ClearAllPoints()
+				b:SetPoint("LEFT", bar, "LEFT", (i - 1) * (SIZE + GAP), 0)
+				b:Show()
+				paint(b)
+			else
+				setAction(b, nil)
+				b:Hide()
+			end
+		end
+	end
+	bar:SetWidth(max(1, n) * (SIZE + GAP) - GAP)
+	bar:SetShown(n > 0)
+	-- spell texts not loaded yet: once more in a moment
+	if pending and retries < 10 then
+		retries = retries + 1
+		C_Timer.After(1, rebuild)
+	elseif not pending then
+		retries = 0
+	end
+end
+
+---------------------------------------------------------------- the picker
+local picker = CreateFrame("Frame", "ProcFlareConsPicker", UIParent)
+picker:SetFrameStrata("DIALOG")
+picker:SetClampedToScreen(true)
+picker:Hide()
+picker.bg = picker:CreateTexture(nil, "BACKGROUND")
+picker.bg:SetAllPoints()
+picker.bg:SetColorTexture(0.055, 0.063, 0.141, 0.95)
+picker.title = picker:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+picker.title:SetPoint("TOPLEFT", 6, -6)
+picker.hint = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+picker.hint:SetPoint("TOPLEFT", 6, -20)
+picker.hint:SetText("Left-click: keep on the bar. Right-click: use once.")
+local picks = {}
+local PER_ROW = 6
+
+-- Clears the pin of the picker's kind (back to the best item) or removes your own slot.
+picker.auto = CreateFrame("Button", nil, picker, "UIPanelButtonTemplate")
+picker.auto:SetSize(90, 20)
+picker.auto:SetPoint("TOPRIGHT", -6, -4)
+picker.auto:SetScript("OnClick", function()
+	local r = picker.owner and picker.owner.entry
+	if not r or InCombatLockdown() then return end
+	local d = charData()
+	if r.custom then
+		if d.custom[r.custom] then table.remove(d.custom, r.custom) end
+	else
+		d.pins[r.kind] = nil
+	end
+	closePicker()
+	rebuild()
+end)
+
+local function pickButton(i)
+	if picks[i] then return picks[i] end
+	local b = makeButton(picker, "ProcFlareConsPick" .. i)
+	b:SetScript("OnEnter", function(self)
+		if not self.entry then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetItemByID(self.entry.id)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	b:SetScript("PostClick", function(self, button, down)
+		if down or not self.entry or InCombatLockdown() then return end
+		local r = picker.owner and picker.owner.entry
+		if button == "LeftButton" and r then
+			local d = charData()
+			if r.kind == "CUSTOM" then d.custom[r.custom] = self.entry.id else d.pins[r.kind] = self.entry.id end
+		end
+		closePicker()
+		C_Timer.After(0.3, rebuild)
+	end)
+	picks[i] = b
+	return b
+end
+
+closePicker = function()
+	if InCombatLockdown() then return end
+	for _, b in ipairs(picks) do
+		b.entry = nil
+		b:SetAttribute("type2", nil)
+	end
+	picker.owner = nil
+	picker:Hide()
+end
+
+openPicker = function(owner)
+	if InCombatLockdown() then return end
+	if picker:IsShown() and picker.owner == owner then
+		closePicker()
+		return
+	end
+	local r = owner.entry
+	local list = {}
+	if r.kind == "CUSTOM" then
+		for _, it in pairs(items) do list[#list + 1] = it end
+		tsort(list, function(a, b) return a.kind ~= b.kind and a.kind < b.kind or (a.kind == b.kind and a.id < b.id) end)
+	else
+		for _, it in ipairs(byKind[r.kind] or {}) do list[#list + 1] = it end
+	end
+	local n = min(#list, MAX_PICKS)
+	for i = 1, max(n, #picks) do
+		local b = (i <= n and pickButton(i)) or picks[i]
+		local it = list[i]
+		if it and i <= n then
+			b.entry = it
+			b:SetAttribute("type1", nil)
+			setAction(b, it, 2)
+			b.icon:SetTexture(C.itemIcon(it.id))
+			b.icon:SetDesaturated(false)
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", 6 + ((i - 1) % PER_ROW) * (SIZE + GAP), -38 - floor((i - 1) / PER_ROW) * (SIZE + GAP))
+			b:Show()
+			paint(b)
+		else
+			b.entry = nil
+			b:SetAttribute("type2", nil)
+			b:Hide()
+		end
+	end
+	picker.title:SetText(KIND_NAME[r.kind] .. (n == 0 and ": nothing usable in your bags" or ""))
+	picker.auto:SetText(r.kind == "CUSTOM" and "Remove slot" or "Automatic")
+	picker.auto:SetShown(r.custom ~= nil and r.id ~= nil or (r.kind ~= "CUSTOM" and r.pinned))
+	local rows = max(1, floor((n + PER_ROW - 1) / PER_ROW))
+	picker:SetSize(max(260, min(n, PER_ROW) * (SIZE + GAP) + 8), 44 + rows * (SIZE + GAP))
+	picker:SetScale(bar:GetEffectiveScale() / UIParent:GetEffectiveScale())
+	picker:ClearAllPoints()
+	picker:SetPoint("BOTTOM", owner, "TOP", 0, 6)
+	picker.owner = owner
+	picker.idle = 0
+	picker:Show()
+end
+
+-- closes by itself when the mouse has left it for two seconds
+picker:SetScript("OnUpdate", function(self, elapsed)
+	if self:IsMouseOver() or (self.owner and self.owner:IsMouseOver()) then
+		self.idle = 0
+	else
+		self.idle = (self.idle or 0) + elapsed
+		if self.idle > 2 then closePicker() end
+	end
+end)
+
+---------------------------------------------------------------- updates
+local function applyLayout()
+	if not db or InCombatLockdown() then return end
+	local s = (db.consBarScale or 100) / 100
+	bar:SetScale(s)
+	bar:ClearAllPoints()
+	local p = db.consBarPos
+	if p then bar:SetPoint("CENTER", UIParent, "CENTER", p[1] / s, p[2] / s) else bar:SetPoint("CENTER", UIParent, "CENTER", 0, -190) end
+end
+
+local queued = false
+local function queue()
+	if queued then return end
+	queued = true
+	C_Timer.After(0.3, function()
+		queued = false
+		if InCombatLockdown() then
+			dirty = true
+			readAuras()
+			paintAll()
+		else
+			rebuild()
+		end
+	end)
+end
+
+local events = CreateFrame("Frame")
+events:SetScript("OnEvent", function(_, event, unit)
+	if not (db and db.consBar) then return end
+	if event == "PLAYER_REGEN_DISABLED" then
+		-- fires right before the lock: the picker's secure buttons can still be hidden
+		closePicker()
+		return
+	elseif event == "PLAYER_REGEN_ENABLED" then
+		if dirty then rebuild() end
+		return
+	elseif event == "UNIT_AURA" then
+		if unit ~= "player" then return end
+		readAuras()
+		paintAll()
+		return
+	elseif event == "BAG_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN" then
+		paintAll()
+		return
+	elseif event == "UNIT_INVENTORY_CHANGED" and unit ~= "player" then
+		return
+	end
+	queue()
+end)
+
+function ns.ConsBarInit(saved, prefix)
+	db, PREFIX = saved, prefix
+	C = ns.Cons
+	for k, v in pairs(DEFAULTS) do
+		if db[k] == nil then db[k] = v end
+	end
+	applyLayout()
+	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_AURA",
+		"BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN", "UNIT_INVENTORY_CHANGED",
+		"PLAYER_EQUIPMENT_CHANGED", "SPELLS_CHANGED", "SKILL_LINES_CHANGED", "PLAYER_LEVEL_UP",
+		"GROUP_ROSTER_UPDATE", "CHARACTER_POINTS_CHANGED", "SPELL_DATA_LOAD_RESULT" }) do
+		pcall(events.RegisterEvent, events, e)
+	end
+	-- buff timers count down
+	C_Timer.NewTicker(1, function()
+		if bar:IsShown() then
+			for _, b in ipairs(buttons) do
+				if b:IsShown() and b.entry and b.entry.id then paint(b) end
+			end
+		end
+	end)
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if UI and UI.EditMode then
+		UI:EditMode(bar, { addon = "ProcFlare", label = "ProcFlare consumables bar", theme = ns.T, pad = { 4, 4, 4, 4 },
+			onEnter = function()
+				if not db.consBar then return false end
+				closePicker()
+				placeholder = true
+				rebuild()
+			end,
+			onExit = function()
+				placeholder = false
+				rebuild()
+			end,
+			onMoved = function(self)
+				local x, y = self:GetCenter()
+				local ux, uy = UIParent:GetCenter()
+				local s = self:GetScale()
+				db.consBarPos = { x * s - ux, y * s - uy }
+				applyLayout()
+			end,
+			sliders = { { "Size", 50, 200, 10, function() return db.consBarScale end,
+				function(v)
+					db.consBarScale = v
+					applyLayout()
+					if ns.win then ns.win:Refresh() end
+				end, function(v) return v .. " %" end, "Size of the consumables bar in percent." } } })
+	end
+	rebuild()
+end
+
+-- /pfl cons (after the watcher's lines): what the bar reads, to check it against the game.
+function ns.ConsBarDebug()
+	local p = PREFIX or "ProcFlare: "
+	if not C or InCombatLockdown() then return end
+	print(p .. "bar: " .. tostring(db.consBar))
+	scan()
+	for _, k in ipairs(KINDS) do
+		local list = byKind[k[1]]
+		if list then
+			local names = {}
+			for _, it in ipairs(list) do names[#names + 1] = format("%s (%d)", C.itemName(it.id), it.id) end
+			print(p .. format("  %s: %s", k[1], table.concat(names, ", ")))
+		end
+	end
+end
+
+-- Settings: a section of ProcFlare's window.
+function ns.ConsBarOptions(win, L, R)
+	local sec = win:Section("consbar", "Consumables bar", 90, "list")
+	sec:Check(L, -8, "Consumables bar", "A bar with one button per kind of consumable: the best item in your bags, "
+		.. "its count, cooldown and buff time. Left-click uses it; right-click chooses the item. Only items your "
+		.. "character can use.", function() return db.consBar end, function(v)
+			db.consBar = v
+			closePicker()
+			rebuild()
+		end)
+	sec:Slider(R, -12, "Bar size", 50, 200, 10, function() return db.consBarScale end, function(v)
+		db.consBarScale = v
+		applyLayout()
+	end, "Size of the consumables bar in percent.", 170, function(v) return v .. " %" end)
+	sec:Text(L, -48, "Right-click a button to choose its item. Place it: Esc > Edit Mode.", 380)
+end
