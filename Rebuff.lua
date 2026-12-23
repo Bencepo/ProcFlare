@@ -867,6 +867,10 @@ events:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
 			pulse:Stop()
 			btn:Hide()
 		end
+	elseif event == "PLAYER_REGEN_ENABLED" then
+		-- size and place wait for the end of combat (a /reload or a settings change in combat)
+		applyLayout()
+		queue()
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		-- unit = isInitialLogin, a2 = isReloadingUi: a reload keeps what is known
 		if not a2 then wipe(memory) end -- new battleground or zone: nothing known
