@@ -179,10 +179,14 @@ anchor:SetMovable(true)
 anchor:SetClampedToScreen(true)
 anchor:RegisterForDrag("LeftButton")
 anchor:SetScript("OnDragStart", anchor.StartMoving)
+-- The centre in UIParent units (2.0): a new Size keeps the icons centred on their spot.
 anchor:SetScript("OnDragStop", function(self)
 	self:StopMovingOrSizing()
-	local point, _, rel, x, y = self:GetPoint()
-	db.point = { point, rel, x, y }
+	local x, y = self:GetCenter()
+	local ux, uy = UIParent:GetCenter()
+	local s = self:GetScale()
+	db.anchorPos = { x * s - ux, y * s - uy }
+	db.point = nil
 end)
 
 local moveBg = anchor:CreateTexture(nil, "BACKGROUND")
@@ -305,10 +309,31 @@ for i = 1, MAX_PROCS do
 end
 
 local function layout()
-	anchor:SetScale(db.scale / 100)
-	anchor:ClearAllPoints()
+	local s = db.scale / 100
 	local p = db.point
-	if p then anchor:SetPoint(p[1], UIParent, p[2] or p[1], p[3], p[4]) else anchor:SetPoint("CENTER", 0, 160) end
+	if not p and not db.anchorPos then
+		-- never moved: where the default put it at this size (0, 160 in the anchor's units)
+		db.anchorPos = { 0, 160 * s }
+	elseif p and not db.anchorPos then
+		-- once: before 2.0 the position was { point, relative point, x, y } with the offsets in the
+		-- anchor's scaled units; turned into the anchor's centre in UIParent units, the same spot
+		local function frac(pt)
+			pt = type(pt) == "string" and pt or "CENTER"
+			return (pt:find("LEFT") and -0.5) or (pt:find("RIGHT") and 0.5) or 0,
+				(pt:find("TOP") and 0.5) or (pt:find("BOTTOM") and -0.5) or 0
+		end
+		local fx1, fy1 = frac(p[1])
+		local fx2, fy2 = frac(p[2] or p[1])
+		local w, h = anchor:GetSize()
+		db.anchorPos = { fx2 * UIParent:GetWidth() + s * ((tonumber(p[3]) or 0) - fx1 * w),
+			fy2 * UIParent:GetHeight() + s * ((tonumber(p[4]) or 0) - fy1 * h) }
+	end
+	db.point = nil
+	anchor:SetScale(s)
+	anchor:ClearAllPoints()
+	p = db.anchorPos
+	-- point offsets count in the anchor's own (scaled) units
+	anchor:SetPoint("CENTER", UIParent, "CENTER", p[1] / s, p[2] / s)
 end
 
 -- The logo look of the Bencepo menus for the alerts (Appearance "Blizzard (game look)" keeps the
