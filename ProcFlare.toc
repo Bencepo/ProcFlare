@@ -19,3 +19,4 @@ Libs\BencepoUI\BencepoUI.lua
 ProcFlare.lua
 Rebuff.lua
 Consumables.lua
+ConsBar.lua

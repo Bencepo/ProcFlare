@@ -201,6 +201,8 @@ local function kindOf(id, e)
 	local t = e.text
 	if t:find("well fed", 1, true) then return "FOOD" end
 	if t:find("poison", 1, true) then return nil end
+	-- protection potions ("Absorbs 1950 to 3250 fire damage") are no spell damage elixirs
+	if t:find("absorbs %d+ to %d+") then return nil end
 	-- instant restores: "Restores 1050 to 1750 health." Food, drink and bandages work "over" seconds.
 	if t:find("restores %d+ to %d+ health") and not t:find(" over ", 1, true) then return "HEALPOT" end
 	if t:find("restores %d+ to %d+ mana") and not t:find(" over ", 1, true) then return "MANAPOT" end
@@ -219,6 +221,10 @@ local function kindOf(id, e)
 	if e.minutes and e.minutes >= 10 then return "ELIXIR" end
 	return nil
 end
+
+-- What the bar (ConsBar.lua) shares with the watcher.
+ns.Cons = { effectOf = effectOf, kindOf = kindOf, usable = usable, itemName = itemName, itemIcon = itemIcon,
+	itemCount = itemCount, FED_NAMES = FED_NAMES, BLUNT = BLUNT, want = function() return ROLE_STATS[role()] end }
 
 local function scanBags()
 	wipe(bagItems)
@@ -652,6 +658,7 @@ function ns.ConsInit(saved, prefix)
 					if ns.win then ns.win:Refresh() end
 				end, function(v) return v .. " %" end, "Size of the consumables row in percent." } } })
 	end
+	if ns.ConsBarInit then ns.ConsBarInit(db, PREFIX) end
 end
 
 -- Shows the row for 30 seconds outside an instance too.
@@ -687,7 +694,7 @@ function ns.ConsDebug()
 	end
 	for _, r in ipairs(REAGENTS[CLASS] or {}) do
 		print(p .. format("  reagent: %s (%d) count=%d", itemName(r.item), r.item, itemCount(r.item)))
-	end
+	end	if ns.ConsBarDebug then ns.ConsBarDebug() end
 end
 
 -- Settings: a section of ProcFlare's window.
@@ -716,4 +723,5 @@ function ns.ConsOptions(win, L, R)
 	end, "Items you right-clicked away show again.")
 	back:SetPoint("TOPLEFT", L + 124, -138)
 	sec:Text(R + 40, -136, "Place it: Esc > Edit Mode.", 190)
+	if ns.ConsBarOptions then ns.ConsBarOptions(win, L, R) end
 end
