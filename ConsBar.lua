@@ -28,6 +28,15 @@ local MAX_CUSTOM = 4
 local DEFAULTS = {
 	consBar = false,     -- the bar
 	consBarScale = 100,  -- size in percent
+	-- layout (#27 part 3)
+	consBarDir = "RIGHT",   -- the way the buttons run: RIGHT, LEFT, DOWN, UP
+	consBarPerRow = 12,     -- buttons per row (per column going up or down)
+	consBarButton = 36,     -- button size in pixels
+	consBarGap = 4,         -- space between buttons
+	consBarBack = false,    -- a dark background behind the bar
+	consBarBorder = true,   -- borders in the accent colour (else black)
+	consBarAlphaIn = 100,   -- opacity in combat, percent
+	consBarAlphaOut = 100,  -- opacity out of combat, percent
 }
 
 -- The kinds, in bar order: key, name, icon when there is nothing to show (samples in Edit Mode).
@@ -160,6 +169,11 @@ bar:SetSize(SIZE, SIZE)
 bar:SetMovable(true)
 bar:SetClampedToScreen(true)
 bar:Hide()
+bar.bg = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
+bar.bg:SetPoint("TOPLEFT", -4, 4)
+bar.bg:SetPoint("BOTTOMRIGHT", 4, -4)
+bar.bg:SetColorTexture(0.055, 0.063, 0.141, 0.75)
+bar.bg:Hide()
 
 local buttons = {}
 local placeholder = false
@@ -216,7 +230,9 @@ local function makeButton(parent, name)
 	b.timer:SetPoint("TOP", 0, -2)
 	b.timer:SetTextColor(0.45, 0.83, 0.78)
 	local T = ns.T
-	if T and T.accent then b.border:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1) end
+	if T and T.accent and not (db and db.consBarBorder == false) then
+		b.border:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
+	end
 	return b
 end
 
@@ -329,6 +345,36 @@ end
 
 local SAMPLES = { { kind = "FLASK", id = 13510 }, { kind = "ELIXIR", id = 13452 }, { kind = "FOOD", id = 13928 } }
 
+-- Button i: along the direction, a new row (or column) after "per row" buttons.
+local CORNER = { RIGHT = "TOPLEFT", LEFT = "TOPRIGHT", DOWN = "TOPLEFT", UP = "BOTTOMLEFT" }
+local function place(b, i)
+	local size, gap = db.consBarButton or SIZE, db.consBarGap or GAP
+	local per = max(1, db.consBarPerRow or 12)
+	local dir = CORNER[db.consBarDir] and db.consBarDir or "RIGHT"
+	local a, c = (i - 1) % per * (size + gap), floor((i - 1) / per) * (size + gap)
+	local x, y
+	if dir == "RIGHT" then x, y = a, -c
+	elseif dir == "LEFT" then x, y = -a, -c
+	elseif dir == "DOWN" then x, y = c, -a
+	else x, y = c, a end
+	b:SetSize(size, size)
+	b:ClearAllPoints()
+	b:SetPoint(CORNER[dir], bar, CORNER[dir], x, y)
+	local T = ns.T
+	if db.consBarBorder ~= false and T and T.accent then
+		b.border:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
+	else
+		b.border:SetColorTexture(0, 0, 0, 1)
+	end
+end
+
+-- Opacity in and out of combat (no secure change: also in combat).
+function ns.ConsBarAlpha(inCombat)
+	if not db then return end
+	if inCombat == nil then inCombat = InCombatLockdown() or UnitAffectingCombat("player") end
+	bar:SetAlpha(((inCombat and db.consBarAlphaIn or db.consBarAlphaOut) or 100) / 100)
+end
+
 rebuild = function()
 	if not db or InCombatLockdown() then
 		dirty = true
@@ -353,8 +399,7 @@ rebuild = function()
 			if r then
 				setAction(b, not placeholder and r or nil)
 				b.icon:SetTexture(r.id and C.itemIcon(r.id) or "Interface\\PaperDollInfoFrame\\UI-Backpack-EmptySlot")
-				b:ClearAllPoints()
-				b:SetPoint("LEFT", bar, "LEFT", (i - 1) * (SIZE + GAP), 0)
+				place(b, i)
 				b:Show()
 				paint(b)
 			else
@@ -363,7 +408,16 @@ rebuild = function()
 			end
 		end
 	end
-	bar:SetWidth(max(1, n) * (SIZE + GAP) - GAP)
+	-- rows and columns: along the direction up to "per row", then the next row
+	local size, gap = db.consBarButton or SIZE, db.consBarGap or GAP
+	local per = max(1, db.consBarPerRow or 12)
+	local along, across = min(max(1, n), per), max(1, floor((n + per - 1) / per))
+	local vertical = db.consBarDir == "DOWN" or db.consBarDir == "UP"
+	local w, h = along * (size + gap) - gap, across * (size + gap) - gap
+	if vertical then w, h = h, w end
+	bar:SetSize(w, h)
+	bar.bg:SetShown(db.consBarBack and true or false)
+	ns.ConsBarAlpha()
 	bar:SetShown(n > 0)
 	-- spell texts not loaded yet: once more in a moment
 	if pending and retries < 10 then
@@ -530,8 +584,10 @@ events:SetScript("OnEvent", function(_, event, unit)
 	if event == "PLAYER_REGEN_DISABLED" then
 		-- fires right before the lock: the picker's secure buttons can still be hidden
 		closePicker()
+		ns.ConsBarAlpha(true)
 		return
 	elseif event == "PLAYER_REGEN_ENABLED" then
+		ns.ConsBarAlpha(false)
 		if dirty then rebuild() end
 		return
 	elseif event == "UNIT_AURA" then
@@ -617,7 +673,14 @@ end
 
 -- Settings: a section of ProcFlare's window.
 function ns.ConsBarOptions(win, L, R)
-	local sec = win:Section("consbar", "Consumables bar", 90, "list")
+	local sec = win:Section("consbar", "Consumables bar", 268, "list")
+	local function set(key, layout)
+		return function(v)
+			db[key] = v
+			if layout then applyLayout() end
+			rebuild()
+		end
+	end
 	sec:Check(L, -8, "Consumables bar", "A bar with one button per kind of consumable: the best item in your bags, "
 		.. "its count, cooldown and buff time. Left-click uses it; right-click chooses the item. Only items your "
 		.. "character can use.", function() return db.consBar end, function(v)
@@ -629,5 +692,27 @@ function ns.ConsBarOptions(win, L, R)
 		db.consBarScale = v
 		applyLayout()
 	end, "Size of the consumables bar in percent.", 170, function(v) return v .. " %" end)
-	sec:Text(L, -48, "Right-click a button to choose its item. Place it: Esc > Edit Mode.", 380)
+	sec:Dropdown(L, -48, "Direction", 170, { { "RIGHT", "Left to right" }, { "LEFT", "Right to left" },
+		{ "DOWN", "Top to bottom" }, { "UP", "Bottom to top" } }, function() return db.consBarDir end, set("consBarDir"),
+		"The way the buttons run. After \"Per row\" buttons a new row (or column) starts.")
+	sec:Slider(R, -56, "Per row", 1, 24, 1, function() return db.consBarPerRow end, set("consBarPerRow"),
+		"Buttons in a row (in a column when they run up or down) before the next one starts.", 170)
+	sec:Slider(L, -100, "Button size", 24, 56, 2, function() return db.consBarButton end, set("consBarButton"),
+		"Size of one button in pixels, before the bar size.", 170)
+	sec:Slider(R, -100, "Spacing", 0, 16, 1, function() return db.consBarGap end, set("consBarGap"),
+		"Space between the buttons in pixels.", 170)
+	sec:Slider(L, -144, "Opacity in combat", 0, 100, 5, function() return db.consBarAlphaIn end, function(v)
+		db.consBarAlphaIn = v
+		ns.ConsBarAlpha()
+	end, "How solid the bar is in combat. 0: invisible, but still clickable and its key bindings work.", 170,
+		function(v) return v .. " %" end)
+	sec:Slider(R, -144, "Opacity out of combat", 0, 100, 5, function() return db.consBarAlphaOut end, function(v)
+		db.consBarAlphaOut = v
+		ns.ConsBarAlpha()
+	end, "How solid the bar is out of combat.", 170, function(v) return v .. " %" end)
+	sec:Check(L, -188, "Background", "A dark background behind the bar.", function() return db.consBarBack end,
+		set("consBarBack"))
+	sec:Check(R, -188, "Coloured borders", "Button borders in the window's accent colour; off: black.",
+		function() return db.consBarBorder end, set("consBarBorder"))
+	sec:Text(L, -224, "Right-click a button to choose its item. Place it: Esc > Edit Mode.", 380)
 end
