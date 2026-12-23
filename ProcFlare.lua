@@ -475,6 +475,16 @@ local function buildCounter()
 	end)
 	f:SetScript("OnLeave", hideTooltip)
 	counterFrame = f
+	-- the game's Edit Mode: placed with BencepoUI's mover while the counter is on
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if UI and UI.EditMode then
+		UI:EditMode(f, { addon = ADDON, label = "ProcFlare counter", theme = ns.T,
+			onEnter = function() return db.counter and true or false end,
+			onMoved = function(self)
+				local point, _, rel, x, y = self:GetPoint()
+				db.counterPos = { point, rel, x, y }
+			end })
+	end
 end
 
 local counterIds, counterList, counterPool = {}, {}, {}
@@ -1185,6 +1195,40 @@ doneButton:SetScript("OnClick", function() setMoving(false) end)
 ns.ToggleMove = function() setMoving(not moving) end -- for Rebuff's "Move icon" button
 doneButton:Hide()
 
+-- The game's Edit Mode: the icons show as in move mode (the rebuff icon too, Rebuff.lua) and are
+-- placed with BencepoUI's mover like the game's own frames: drag, snap, size. Move mode
+-- (/pfl move, Shift-click on the minimap button, "Move icon") stays as it was.
+function ns.EditModeInit()
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.EditMode) then return end
+	local wasMoving = false
+	UI:EditMode(anchor, { addon = ADDON, theme = ns.T, pad = { 6, 6, 6, 60 },
+		onEnter = function()
+			wasMoving = moving
+			setMoving(true)
+			-- the mover has the name and the look of Edit Mode: no own frame, text or Done
+			doneButton:Hide()
+			moveBg:Hide()
+			moveText:Hide()
+		end,
+		onExit = function() setMoving(wasMoving) end,
+		onMoved = function(self)
+			local x, y = self:GetCenter()
+			local ux, uy = UIParent:GetCenter()
+			local sc = self:GetScale()
+			db.anchorPos = { x * sc - ux, y * sc - uy }
+			db.point = nil
+			layout()
+		end,
+		sliders = { { "Size", 50, 200, 10, function() return db.scale end,
+			function(v)
+				db.scale = v
+				layout()
+				if ns.win then ns.win:Refresh() end
+			end, function(v) return v .. " %" end, "Size of the icons in percent." } } })
+	if ns.RebuffEditMode then ns.RebuffEditMode() end
+end
+
 ---------------------------------------------------------------- options window, minimap button
 local LDBIcon
 
@@ -1609,6 +1653,7 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 		pcall(ns.SkinAlerts)
 		drawCounter()
 		if ns.RebuffInit then ns.RebuffInit(db, PREFIX) end
+		pcall(ns.EditModeInit)
 		registerSettings()
 		registerMinimap()
 		self:RegisterUnitEvent("UNIT_AURA", "player", "target")
