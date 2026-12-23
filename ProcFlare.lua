@@ -939,7 +939,8 @@ local function scanTarget(now)
 	local tPresent = tPresentBuf
 	wipe(tPresent)
 	local tHidden = false
-	if db.procs and db.targetProcs and UnitExists("target") then
+	local watching = db.procs and db.targetProcs and UnitExists("target")
+	if watching then
 		for j = 1, 40 do
 			local a = readAura("target", j, "HARMFUL|PLAYER")
 			if a == nil then break end
@@ -980,7 +981,8 @@ local function scanTarget(now)
 		for id, a in pairs(knownTarget) do if not tPresent[id] then tPresent[id] = a end end
 	end
 	knownTarget, tPresentBuf = tPresent, knownTarget
-	targetBaseline = false
+	-- while not watching nothing is learnt: the first scan after switching on only learns
+	targetBaseline = not watching
 	return changed
 end
 
