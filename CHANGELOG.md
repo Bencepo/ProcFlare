@@ -6,6 +6,7 @@ ProcFlare 2.0: a new look for the alerts and the settings window, Rebuff for eve
 
 ### New
 
+- Per proc (new section in the settings): each proc you have had on this class (the Seen procs list) can get its own sound (ProcFlare's packs, game sounds, SharedMedia sounds or none), its own icon size and a big pulsing icon like Clearcasting, with Preview and Reset. Saved per class; procs you leave alone sound and look as before.
 - Edit Mode (BencepoUI 27): the proc icons, the rebuff icon (also with no buff missing, #9) and the proc counter (when on) show in the game's Edit Mode with a mover each; drag them, with Snap on they snap to Edit Mode's grid and to other frames, and a click on the icons' mover opens a panel with their size. /pfl move, Shift-click on the minimap button and "Move icon" work as before.
 - Proc icons, rebuff icon and proc counter: with Edit Mode's Snap on (Esc > Edit Mode), they now also snap when you drag them outside Edit Mode: to the grid when it is switched on, the screen's edges and centre lines, and other frames.
 - Shared toolkit updated to BencepoUI 28 (auction house helpers for VendorFloor and TransmogSweep: centred tab text, the auction house window movable by its header); no visible change here.

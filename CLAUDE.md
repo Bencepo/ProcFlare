@@ -17,6 +17,7 @@ ProcFlare: proc alerts for WoW Forever (Lua 5.1). Author and rights holder: Benc
 - Clearcasting-like procs (`BIG`: druid, mage, shaman, warlock Shadow Trance) get the big pulsing icon, sound and screen flash.
 - Forever hides buff details from addons in combat ("secret" values; reading them errors). Every aura read goes through `C_Secrets.ShouldUnitAuraIndexBeSecret` / `issecretvalue`. Known proc buffs per class (`WATCH`) are queried by spell id so they still show in combat.
 - Procs of other classes are only active for the class being played.
+- Per proc options (2.0, #26): `db.procOpts[CLASS][spellId]` = { sound, size (percent), big }, read through `ns.ProcOpt`, `ns.ProcSound` and `ns.ProcSize`; nothing saved means the proc sound, 100 % and the small icon. A proc set to big shows in `ns.BigProc` (a second `ns.BigIcon`, right of the Clearcasting icon for classes with a big proc). `drawProcs` sets `p.frame` for each shown proc; the countdown and the pop use it.
 - Reactive abilities after dodge/parry/block (Overpower, Revenge, Riposte ...) are optional.
 
 ## Rules

@@ -194,36 +194,6 @@ moveText:SetPoint("BOTTOM", anchor, "TOP", 0, 10)
 moveText:SetText("ProcFlare: drag to move, right-click a proc to mute it")
 moveText:Hide()
 
--- Clearcasting: big icon with a pulsing glow.
-local cc = CreateFrame("Frame", nil, anchor)
-cc:SetAllPoints()
-cc:Hide()
-cc.icon = cc:CreateTexture(nil, "ARTWORK")
-cc.icon:SetAllPoints()
-cc.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-cc.icon:SetTexture(spellIcon(BIG_PROC.id))
-cc.glow = cc:CreateTexture(nil, "OVERLAY")
-cc.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-cc.glow:SetBlendMode("ADD")
-cc.glow:SetVertexColor(BIG_COLOR[1], BIG_COLOR[2], BIG_COLOR[3])
-cc.glow:SetPoint("CENTER")
-cc.glow:SetSize(124, 124)
-cc.label = cc:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-cc.label:SetPoint("TOP", cc, "BOTTOM", 0, -4)
-cc.label:SetTextColor(min(BIG_COLOR[1] + 0.1, 1), min(BIG_COLOR[2] + 0.05, 1), 1)
-cc.label:SetText(CC_NAME)
-cc.time = cc:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
-cc.time:SetPoint("BOTTOMRIGHT", -2, 2)
-cc.count = cc:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
-cc.count:SetPoint("TOPRIGHT", -2, -2)
-
-local pulse = cc.glow:CreateAnimationGroup()
-pulse:SetLooping("BOUNCE")
-local pa = pulse:CreateAnimation("Alpha")
-pa:SetFromAlpha(1)
-pa:SetToAlpha(0.25)
-pa:SetDuration(0.45)
-
 -- Pop-in when a proc fires: grows from 160 % to normal size.
 local function addPop(frame)
 	local g = frame:CreateAnimationGroup()
@@ -234,7 +204,46 @@ local function addPop(frame)
 	s:SetSmoothing("OUT")
 	frame.pop = g
 end
-addPop(cc)
+
+-- A big icon with a pulsing glow (f.pulse), its name under it and time and stacks on it:
+-- Clearcasting's, and one for a proc set to "Show big" (ns.BigProc).
+function ns.BigIcon(color, text)
+	local f = CreateFrame("Frame", nil, anchor)
+	f:SetSize(64, 64)
+	f:Hide()
+	f.icon = f:CreateTexture(nil, "ARTWORK")
+	f.icon:SetAllPoints()
+	f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	f.glow = f:CreateTexture(nil, "OVERLAY")
+	f.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+	f.glow:SetBlendMode("ADD")
+	f.glow:SetVertexColor(color[1], color[2], color[3])
+	f.glow:SetPoint("CENTER")
+	f.glow:SetSize(124, 124)
+	f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	f.label:SetPoint("TOP", f, "BOTTOM", 0, -4)
+	f.label:SetTextColor(text[1], text[2], text[3])
+	f.time = f:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+	f.time:SetPoint("BOTTOMRIGHT", -2, 2)
+	f.count = f:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+	f.count:SetPoint("TOPRIGHT", -2, -2)
+	f.pulse = f.glow:CreateAnimationGroup()
+	f.pulse:SetLooping("BOUNCE")
+	local a = f.pulse:CreateAnimation("Alpha")
+	a:SetFromAlpha(1)
+	a:SetToAlpha(0.25)
+	a:SetDuration(0.45)
+	addPop(f)
+	if ns.skinned then ns.SkinBig(f, color) end
+	return f
+end
+
+-- Clearcasting: big icon with a pulsing glow.
+local cc = ns.BigIcon(BIG_COLOR, { min(BIG_COLOR[1] + 0.1, 1), min(BIG_COLOR[2] + 0.05, 1), 1 })
+cc:SetAllPoints()
+cc.icon:SetTexture(spellIcon(BIG_PROC.id))
+cc.label:SetText(CC_NAME)
+local pulse = cc.pulse
 
 -- Screen-edge flash.
 local flash = UIParent:CreateTexture(nil, "BACKGROUND")
@@ -376,23 +385,7 @@ function ns.SkinAlerts()
 	local T = UI:Theme(ns.ACCENT, db.style, UI:Look(db))
 	ns.T, ns.UI = T, UI
 	local art = UI:Art(ADDON)
-	cc.glow:SetTexture(art .. "glow")
-	cc.glow:SetBlendMode("ADD")
-	cc.glow:SetSize(150, 150)
-	local ccBack = cc:CreateTexture(nil, "BACKGROUND")
-	ccBack:SetPoint("TOPLEFT", -1, 1)
-	ccBack:SetPoint("BOTTOMRIGHT", 1, -1)
-	-- the wells follow a new background colour at once (BencepoUI 24)
-	local function well(t)
-		local function tint() t:SetColorTexture(T.well[1], T.well[2], T.well[3], 1) end
-		if UI.OnLook then UI:OnLook(t, tint) else tint() end
-	end
-	well(ccBack)
-	cc.icon:ClearAllPoints()
-	cc.icon:SetPoint("TOPLEFT", 1, -1)
-	cc.icon:SetPoint("BOTTOMRIGHT", -1, 1)
-	UI:SkinIcon(cc.icon, cc, T):SetColor({ BIG_COLOR[1], BIG_COLOR[2], BIG_COLOR[3], 1 })
-	UI:TitleFont(cc.label, ADDON, 17, "GameFontNormalLarge")
+	ns.SkinBig(cc, BIG_COLOR)
 	for _, f in ipairs(slots) do
 		f.border:SetTexture(art .. "glow")
 		f.border:SetSize(64, 64)
@@ -400,11 +393,36 @@ function ns.SkinAlerts()
 		local back = f:CreateTexture(nil, "BACKGROUND")
 		back:SetPoint("TOPLEFT", -1, 1)
 		back:SetPoint("BOTTOMRIGHT", 1, -1)
-		well(back)
+		ns.Well(back)
 		f.ring = UI:SkinIcon(f.icon, f, T)
 		f.ring:SetColor({ 1, 0.85, 0.3, 1 })
 		f.name:SetTextColor(T.text[1], T.text[2], T.text[3])
 	end
+end
+
+-- A dark well behind an icon; it follows a new background colour at once (BencepoUI 24).
+function ns.Well(t)
+	local T, UI = ns.T, ns.UI
+	local function tint() t:SetColorTexture(T.well[1], T.well[2], T.well[3], 1) end
+	if UI.OnLook then UI:OnLook(t, tint) else tint() end
+end
+
+-- The logo look of a big icon (ns.BigIcon): a soft glow, a well, a thin frame in its colour and
+-- the name in Cinzel.
+function ns.SkinBig(f, c)
+	local UI = ns.UI
+	f.glow:SetTexture(UI:Art(ADDON) .. "glow")
+	f.glow:SetBlendMode("ADD")
+	f.glow:SetSize(150, 150)
+	local back = f:CreateTexture(nil, "BACKGROUND")
+	back:SetPoint("TOPLEFT", -1, 1)
+	back:SetPoint("BOTTOMRIGHT", 1, -1)
+	ns.Well(back)
+	f.icon:ClearAllPoints()
+	f.icon:SetPoint("TOPLEFT", 1, -1)
+	f.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+	UI:SkinIcon(f.icon, f, ns.T):SetColor({ c[1], c[2], c[3], 1 })
+	UI:TitleFont(f.label, ADDON, 17, "GameFontNormalLarge")
 end
 
 ---------------------------------------------------------------- proc counter
@@ -661,25 +679,101 @@ local function hideCC()
 	if not moving then cc:Hide() end
 end
 
+-- Own sound, size and big icon per proc (2.0, #26), saved per class:
+-- db.procOpts[CLASS][spellId] = { sound = pick or nil, size = percent or nil, big = true or nil }.
+-- Nothing saved: the proc sound, 100 % and the small icon, as before.
+function ns.ProcOpt(id)
+	if id == nil or issecret(id) then return EMPTY end
+	local all = db.procOpts and db.procOpts[CLASS]
+	return all and all[id] or EMPTY
+end
+
+function ns.SetProcOpt(id, key, value)
+	if id == nil or issecret(id) then return end
+	db.procOpts = db.procOpts or {}
+	local all = db.procOpts[CLASS] or {}
+	db.procOpts[CLASS] = all
+	local o = all[id] or {}
+	o[key] = value
+	all[id] = next(o) and o or nil
+end
+
+function ns.ProcSound(id)
+	local s = ns.ProcOpt(id).sound
+	if s == nil then return db.procSound end
+	return s
+end
+
+function ns.ProcSize(id)
+	local k = tonumber(ns.ProcOpt(id).size)
+	return k and max(0.5, min(2, k / 100)) or 1
+end
+
+-- A proc set to "Show big": a big pulsing icon with its name, gold like the small ones. For a
+-- class with a big proc it sits right of that icon, else in its place. nil hides it.
+function ns.BigProc(p)
+	local f = ns.bigFrame
+	if not p then
+		if f then
+			f.pulse:Stop()
+			f.time:SetText("")
+			f:Hide()
+		end
+		return
+	end
+	if not f then
+		f = ns.BigIcon({ 1, 0.85, 0.3 }, { 1, 0.9, 0.55 })
+		ns.bigFrame = f
+	end
+	local k = ns.ProcSize(p.spellId)
+	p.frame = f
+	f.icon:SetTexture(p.icon)
+	f.label:SetText(spellName(p.spellId) or "")
+	f:SetScale(k)
+	f:ClearAllPoints()
+	f:SetPoint("CENTER", anchor, "CENTER", (HAS_BIG and 120 or 0) / k, 0)
+	f:Show()
+	if not f.pulse:IsPlaying() then f.pulse:Play() end
+end
+
+-- The row of small icons, each as large as its own size; the newest proc set to "Show big"
+-- takes the big icon instead.
 local function drawProcs()
 	if moving then return end
-	local n = #procs
-	for i = 1, MAX_PROCS do
-		local f, p = slots[i], procs[i]
-		if p then
+	local bigP
+	for i = 1, #procs do
+		if ns.ProcOpt(procs[i].spellId).big then bigP = procs[i]; break end
+	end
+	ns.BigProc(bigP)
+	local total, n = 0, 0
+	for i = 1, #procs do
+		if procs[i] ~= bigP then total = total + 44 * ns.ProcSize(procs[i].spellId) end
+	end
+	local x = -total / 2
+	for i = 1, #procs do
+		local p = procs[i]
+		if p ~= bigP then
+			n = n + 1
+			local f, k = slots[n], ns.ProcSize(p.spellId)
+			p.frame = f
 			f.spellId = p.spellId
 			f.icon:SetTexture(p.icon)
 			f.icon:SetDesaturated(false)
 			f.name:SetText("")
+			-- offsets count in the icon's own scaled units
+			f:SetScale(k)
 			f:ClearAllPoints()
-			f:SetPoint("TOP", anchor, "BOTTOM", (i - (n + 1) / 2) * 44, -30)
+			f:SetPoint("TOP", anchor, "BOTTOM", (x + 22 * k) / k, -30 / k)
 			f:Show()
-		else
-			f.spellId = nil
-			f.hadTime = false
-			f.time:SetText("")
-			f:Hide()
+			x = x + 44 * k
 		end
+	end
+	for i = n + 1, MAX_PROCS do
+		local f = slots[i]
+		f.spellId = nil
+		f.hadTime = false
+		f.time:SetText("")
+		f:Hide()
 	end
 end
 
@@ -880,7 +974,7 @@ scanReactive = function(now)
 			r.fired = true
 			remember(r.id)
 			pushProc({ id = "r" .. r.id, spellId = r.id, icon = r.icon, expires = now + REACTIVE_WINDOW, reactive = true })
-			playSound(db.procSound)
+			playSound(ns.ProcSound(r.id))
 			slots[1].pendingPop = true
 			changed = true
 		elseif idx and (not open or procs[idx].expires < now) then
@@ -956,7 +1050,7 @@ local function scanPlayer(now)
 			remember(a.spellId)
 			pushProc({ id = id, spellId = a.spellId, icon = a.icon, expires = a.expirationTime })
 			changed = true
-			playSound(db.procSound)
+			playSound(ns.ProcSound(a.spellId))
 			slots[1].pendingPop = true
 		end
 	end
@@ -1016,7 +1110,7 @@ local function scanTarget(now)
 		elseif not knownTarget[id] and not targetBaseline and isProc(a, now, true) and not isOwnSpell(a.spellId) then
 			remember(a.spellId)
 			pushProc({ id = id, spellId = a.spellId, icon = a.icon, expires = a.expirationTime, target = true })
-			playSound(db.procSound)
+			playSound(ns.ProcSound(a.spellId))
 			slots[1].pendingPop = true
 			changed = true
 		end
@@ -1051,7 +1145,8 @@ local function scan(doPlayer, doTarget, doReactive)
 	if doReactive and #reactives > 0 and scanReactive(now) then changed = true end
 	if changed then
 		drawProcs()
-		if slots[1].pendingPop then slots[1].pendingPop = nil; slots[1].pop:Play() end
+		-- the newest proc pops in, in the row or in the big icon
+		if slots[1].pendingPop then slots[1].pendingPop = nil; (procs[1] and procs[1].frame or slots[1]).pop:Play() end
 	end
 	if ccState or #procs > 0 then driver:Show() end
 end
@@ -1095,8 +1190,8 @@ driver:SetScript("OnUpdate", function(self, elapsed)
 	-- move mode owns the slots
 	if not moving then
 		for i = 1, #procs do
-			local p, f = procs[i], slots[i]
-			local e = p.expires
+			local p = procs[i]
+			local f, e = p.frame or slots[i], p.expires
 			if e and e > now then
 				f.time:SetText(format("%.1f", e - now))
 				f.hadTime = true
@@ -1110,24 +1205,24 @@ driver:SetScript("OnUpdate", function(self, elapsed)
 end)
 
 ---------------------------------------------------------------- preview, move mode
-local function previewSound()
-	playSound(db.procSound, true)
-end
-
-local function preview()
+-- Preview: the big proc (for the classes that have one) and a weapon proc for 6 seconds.
+-- id: one proc instead (Per proc > Preview), with its own sound, size and big icon.
+local function preview(id)
+	local one = type(id) == "number" and not issecret(id)
+	id = one and id or PREVIEW_PROC
 	local now = GetTime()
 	previewUntil = now + 6
 	for j = #procs, 1, -1 do
 		if procs[j].preview then tremove(procs, j) end
 	end
 	-- classes without a big proc (warrior, rogue, hunter, paladin, priest) see only the small one
-	if HAS_BIG then
+	if HAS_BIG and not one then
 		showCC({ auraInstanceID = -1, expirationTime = now + 15, applications = 1, icon = spellIcon(BIG_PROC.id) }, true)
 	end
-	pushProc({ id = -2, spellId = PREVIEW_PROC, icon = spellIcon(PREVIEW_PROC), expires = now + 15, preview = true })
+	pushProc({ id = -2, spellId = id, icon = spellIcon(id), expires = now + 15, preview = true })
 	drawProcs()
-	if not moving then slots[1].pop:Play() end
-	C_Timer.After(0.6, previewSound)
+	if not moving then procs[1].frame.pop:Play() end
+	C_Timer.After(0.6, function() playSound(ns.ProcSound(id), true) end)
 	driver:Show()
 end
 
@@ -1171,8 +1266,11 @@ refreshMoveMode = function()
 		moveList[count].sample = true
 	end
 	local n = min(count, MAX_PROCS)
+	-- move mode shows every icon small and in the row, also those with their own size or "Show big"
+	ns.BigProc(nil)
 	for i = 1, MAX_PROCS do
 		local f, e = slots[i], moveList[i]
+		f:SetScale(1)
 		if e then
 			f.spellId = not e.sample and e.id or nil -- a sample cannot be muted
 			f.icon:SetTexture(spellIcon(e.id))
@@ -1515,6 +1613,71 @@ local function buildWindow()
 		function(v) db.volume = v; playSound(testSound(), true) end,
 		"Volume of ProcFlare's own sounds. The game's volume slider for the sound channel applies on top.", 170,
 		function(v) return v .. " %" end)
+
+	-- per proc (2.0, #26): own sound, size and big icon for each proc this class has seen, saved per
+	-- class (ns.ProcOpt); the procs come from the Seen procs list (db.procLog)
+	local pick
+	local function procItems()
+		local names, count, items = {}, {}, {}
+		for id, e in pairs(db.procLog) do
+			if type(id) == "number" and type(e) == "table" and e.class == CLASS and type(e.name) == "string" then names[id] = e.name end
+		end
+		for id in pairs((db.procOpts and db.procOpts[CLASS]) or EMPTY) do
+			if not names[id] then names[id] = spellName(id) or tostring(id) end
+		end
+		for _, name in pairs(names) do count[name] = (count[name] or 0) + 1 end
+		-- ranks share a name: those show their spell ID too
+		for id, name in pairs(names) do
+			items[#items + 1] = { id, count[name] > 1 and format("%s (%d)", name, id) or name }
+		end
+		tsort(items, function(a, b) return a[2] < b[2] end)
+		return items
+	end
+	-- the chosen proc, or the first in the list
+	local function current()
+		local items = procItems()
+		for _, it in ipairs(items) do if it[1] == pick then return pick end end
+		pick = items[1] and items[1][1]
+		return pick
+	end
+	local function setOpt(key, value)
+		if not current() then return end
+		ns.SetProcOpt(pick, key, value)
+		drawProcs()
+	end
+	sec = win:Section("perproc", "Per proc", 128, "list")
+	sec:Dropdown(L, -6, "Proc", 220, procItems, current, function(v) pick = v end,
+		"A proc you have had on this class (the Seen procs list). Its settings below are saved for this class.",
+		"No procs seen yet")
+	sec:Dropdown(R, -6, "Sound", 220, function()
+		local items = { { "default", "Proc sound (Sound section)" } }
+		for _, it in ipairs(soundItems()) do items[#items + 1] = it end
+		return items
+	end, function()
+		local v = ns.ProcOpt(current()).sound
+		if v == nil then return "default" end
+		return v
+	end, function(v)
+		setOpt("sound", v ~= "default" and v or nil)
+		if pick then playSound(ns.ProcSound(pick), true) end
+	end, "Sound when this proc fires: the proc sound, one of its own or None." .. soundTip)
+	sec:Slider(L, -56, "Icon size", 50, 200, 10, function() return ns.ProcOpt(current()).size or 100 end,
+		function(v) setOpt("size", v ~= 100 and v or nil) end,
+		"Size of this proc's icon in percent, on top of Size under Alerts.", 170,
+		function(v) return v .. " %" end)
+	sec:Check(R, -62, HAS_BIG and ("Show big like " .. BIG_PROC.label) or "Show big",
+		"A big pulsing icon with the proc's name instead of a small one"
+		.. (HAS_BIG and (", right of the " .. BIG_PROC.label .. " icon.") or "."),
+		function() return ns.ProcOpt(current()).big end, function(v) setOpt("big", v or nil) end)
+	local one = sec:Button("Preview", 110, function() if current() then preview(pick) end end,
+		"Shows this proc for 6 seconds as set here, with its sound.", "play")
+	one:SetPoint("TOPLEFT", L, -96)
+	local back = sec:Button("Reset this proc", 130, function()
+		if not current() then return end
+		for _, key in ipairs({ "sound", "size", "big" }) do ns.SetProcOpt(pick, key, nil) end
+		drawProcs()
+	end, "Back to the proc sound, 100 % and the small icon.")
+	back:SetPoint("TOPLEFT", L + 124, -96)
 
 	sec = win:Section("counter", "Proc counter", 64, "chart")
 	sec:Check(L, -8, "Show proc counter", "Small window that counts each proc in this fight and in the last fight. Drag it to move it.",
