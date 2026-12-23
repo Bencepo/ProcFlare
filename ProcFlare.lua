@@ -653,14 +653,20 @@ local scanReactive -- defined with the reactive abilities
 -- Reads one aura without ever touching hidden data: Forever hides most buff
 -- details from addons in combat, and reading them raises an error.
 -- Returns the aura, false for a hidden one, or nil at the end of the list.
-local function readAura(unit, index, filter)
+-- ns.AuraAt is the read itself, shared with Rebuff.lua; each file checks the fields it uses.
+function ns.AuraAt(unit, index, filter)
 	if C_Secrets and C_Secrets.ShouldUnitAuraIndexBeSecret then
 		local ok, hidden = pcall(C_Secrets.ShouldUnitAuraIndexBeSecret, unit, index, filter)
 		if ok and hidden == true then return false end
 	end
 	local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, index, filter)
 	if not ok then return false end
-	if not a then return nil end
+	return a
+end
+
+local function readAura(unit, index, filter)
+	local a = ns.AuraAt(unit, index, filter)
+	if not a then return a end
 	if issecret(a.spellId) or issecret(a.auraInstanceID) or issecret(a.duration)
 		or issecret(a.expirationTime) or issecret(a.name) or issecret(a.applications)
 		or issecret(a.isFromPlayerOrPlayerPet) then
@@ -690,27 +696,14 @@ local probeCast = {}
 local knownCostProbes, knownCastProbes = {}, {}
 local hiddenCCResult = { auraInstanceID = -10 }
 
+-- the names of the probe spells the player knows (on SPELLS_CHANGED)
 local function buildProbes()
-	wipe(knownCostProbes)
-	local costIds = PROBES[CLASS]
-	if costIds then
-		for i = 1, #costIds do
-			local id = costIds[i]
-			if isOwnSpell(id) then
-				local name = spellName(id)
-				if name then knownCostProbes[#knownCostProbes + 1] = name end
-			end
-		end
-	end
-	wipe(knownCastProbes)
-	local castIds = CAST_PROBES[CLASS]
-	if castIds then
-		for i = 1, #castIds do
-			local id = castIds[i]
-			if isOwnSpell(id) then
-				local name = spellName(id)
-				if name then knownCastProbes[#knownCastProbes + 1] = name end
-			end
+	for _, set in ipairs({ { PROBES[CLASS], knownCostProbes }, { CAST_PROBES[CLASS], knownCastProbes } }) do
+		local list = set[2]
+		wipe(list)
+		for _, id in ipairs(set[1] or EMPTY) do
+			local name = isOwnSpell(id) and spellName(id)
+			if name then list[#list + 1] = name end
 		end
 	end
 end
@@ -733,60 +726,52 @@ local function costOf(name)
 	return c
 end
 
+-- Returns hiddenCCResult and how it was found, or nil. Only the spell id lookup knows the
+-- time left and the stacks.
 local function hiddenCC()
 	if not (HAS_BIG and db.clearcasting) then return nil end
+	local source, exp, apps
 	-- direct lookup by this class's big-proc spell ID
 	local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, BIG_PROC.id)
+	local okN, aN = false, nil
+	if not (ok and a) and C_UnitAuras.GetAuraDataBySpellName then
+		okN, aN = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", CC_NAME, "HELPFUL")
+	end
 	if ok and a then
-		hiddenCCResult.auraInstanceID = -10
-		hiddenCCResult.expirationTime = not issecret(a.expirationTime) and a.expirationTime or nil
-		hiddenCCResult.applications = not issecret(a.applications) and a.applications or nil
-		return hiddenCCResult, "spell id"
-	end
-	if C_UnitAuras.GetAuraDataBySpellName then
-		local okN, aN = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", CC_NAME, "HELPFUL")
-		if okN and aN then
-			hiddenCCResult.auraInstanceID = -10
-			hiddenCCResult.expirationTime = nil
-			hiddenCCResult.applications = nil
-			return hiddenCCResult, "spell name"
+		source = "spell id"
+		exp = not issecret(a.expirationTime) and a.expirationTime or nil
+		apps = not issecret(a.applications) and a.applications or nil
+	elseif okN and aN then
+		source = "spell name"
+	elseif overlayCC then
+		source = "proc glow"
+	else
+		-- ability costs: an ability that normally costs something is free
+		for i = 1, #knownCostProbes do
+			local name = knownCostProbes[i]
+			local c = costOf(name)
+			if c then
+				if c > (probeCost[name] or 0) then probeCost[name] = c end
+				if c == 0 and (probeCost[name] or 0) > 0 then
+					source = db.debug and ("free " .. name) or "free"
+					break
+				end
+			end
 		end
-	end
-	if overlayCC then
-		hiddenCCResult.auraInstanceID = -10
-		hiddenCCResult.expirationTime = nil
-		hiddenCCResult.applications = nil
-		return hiddenCCResult, "proc glow"
-	end
-	-- ability costs: an ability that normally costs something is free
-	for i = 1, #knownCostProbes do
-		local name = knownCostProbes[i]
-		local c = costOf(name)
-		if c then
-			if c > (probeCost[name] or 0) then probeCost[name] = c end
-			if c == 0 and (probeCost[name] or 0) > 0 then
-				hiddenCCResult.auraInstanceID = -10
-				hiddenCCResult.expirationTime = nil
-				hiddenCCResult.applications = nil
-				return hiddenCCResult, db.debug and ("free " .. name) or "free"
+		-- cast time: a spell that normally has one is instant
+		for i = 1, #knownCastProbes do
+			if source then break end
+			local name = knownCastProbes[i]
+			local t = castTimeOf(name)
+			if t then
+				if t > (probeCast[name] or 0) then probeCast[name] = t end
+				if t == 0 and (probeCast[name] or 0) > 0 then source = db.debug and ("instant " .. name) or "instant" end
 			end
 		end
 	end
-	-- cast time: a spell that normally has one is instant
-	for i = 1, #knownCastProbes do
-		local name = knownCastProbes[i]
-		local t = castTimeOf(name)
-		if t then
-			if t > (probeCast[name] or 0) then probeCast[name] = t end
-			if t == 0 and (probeCast[name] or 0) > 0 then
-				hiddenCCResult.auraInstanceID = -10
-				hiddenCCResult.expirationTime = nil
-				hiddenCCResult.applications = nil
-				return hiddenCCResult, db.debug and ("instant " .. name) or "instant"
-			end
-		end
-	end
-	return nil
+	if not source then return nil end
+	hiddenCCResult.auraInstanceID, hiddenCCResult.expirationTime, hiddenCCResult.applications = -10, exp, apps
+	return hiddenCCResult, source
 end
 
 local lastSource
@@ -856,7 +841,7 @@ scanReactive = function(now)
 			slots[1].pendingPop = true
 			changed = true
 		elseif idx and (not open or procs[idx].expires < now) then
-			table.remove(procs, idx)
+			tremove(procs, idx)
 			changed = true
 		end
 		if not open then r.fired = false end
@@ -935,13 +920,13 @@ local function scanPlayer(now)
 	for j = #procs, 1, -1 do
 		local p = procs[j]
 		if p.preview then
-			if not previewUntil then table.remove(procs, j); changed = true end
+			if not previewUntil then tremove(procs, j); changed = true end
 		elseif not p.target and not p.reactive then
 			if present[p.id] then
 				p.expires = present[p.id].expirationTime
 			-- a buff asked for by spell id is gone for sure once the game no longer has it
 			elseif hidden == 0 or type(p.id) == "string" or (p.expires and p.expires < now) then
-				table.remove(procs, j); changed = true
+				tremove(procs, j); changed = true
 			end
 		end
 	end
@@ -996,7 +981,7 @@ local function scanTarget(now)
 	for j = #procs, 1, -1 do
 		local p = procs[j]
 		if p.target and not tPresent[p.id] and (not tHidden or (p.expires and p.expires < now)) then
-			table.remove(procs, j)
+			tremove(procs, j)
 			changed = true
 		elseif p.target and tPresent[p.id] then
 			p.expires = tPresent[p.id].expirationTime
@@ -1092,7 +1077,10 @@ local function preview()
 	for j = #procs, 1, -1 do
 		if procs[j].preview then tremove(procs, j) end
 	end
-	showCC({ auraInstanceID = -1, expirationTime = now + 15, applications = 1, icon = spellIcon(BIG_PROC.id) }, true)
+	-- classes without a big proc (warrior, rogue, hunter, paladin, priest) see only the small one
+	if HAS_BIG then
+		showCC({ auraInstanceID = -1, expirationTime = now + 15, applications = 1, icon = spellIcon(BIG_PROC.id) }, true)
+	end
 	pushProc({ id = -2, spellId = PREVIEW_PROC, icon = spellIcon(PREVIEW_PROC), expires = now + 15, preview = true })
 	drawProcs()
 	if not moving then slots[1].pop:Play() end
@@ -1258,6 +1246,7 @@ local function showSeenProcs()
 		-- the menus' colours (slate when the logo look is off)
 		local T = ns.T or { bg = { 0.059, 0.075, 0.094, 0.97 }, panel = { 0.110, 0.137, 0.173, 1 },
 			line = { 0.157, 0.192, 0.235, 1 }, well = { 0.043, 0.055, 0.071, 1 } }
+		local UI = _G.LibStub("BencepoUI-1.0")
 		local f = CreateFrame("Frame", "ProcFlareSeenProcsFrame", UIParent, "BackdropTemplate")
 		f:SetSize(560, 380)
 		f:SetPoint("CENTER")
@@ -1270,7 +1259,7 @@ local function showSeenProcs()
 		f:SetScript("OnDragStart", f.StartMoving)
 		f:SetScript("OnDragStop", f.StopMovingOrSizing)
 		f:SetBackdrop(COPY_BACKDROP)
-		LibStub("BencepoUI-1.0"):Paint(f, T.bg, 0.97)
+		UI:Paint(f, T.bg, 0.97)
 		f:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
 		tinsert(UISpecialFrames, "ProcFlareSeenProcsFrame")
 		local top = f:CreateTexture(nil, "ARTWORK")
@@ -1286,7 +1275,7 @@ local function showSeenProcs()
 		close:SetSize(22, 22)
 		close:SetPoint("TOPRIGHT", -8, -8)
 		close:SetBackdrop(COPY_BACKDROP)
-		LibStub("BencepoUI-1.0"):Paint(close, T.panel, 1)
+		UI:Paint(close, T.panel, 1)
 		close:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
 		local x = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		x:SetPoint("CENTER", 0, 1)
@@ -1298,7 +1287,7 @@ local function showSeenProcs()
 		well:SetPoint("TOPLEFT", 12, -36)
 		well:SetPoint("BOTTOMRIGHT", -12, 38)
 		well:SetBackdrop(COPY_BACKDROP)
-		LibStub("BencepoUI-1.0"):Paint(well, T.well, 1)
+		UI:Paint(well, T.well, 1)
 		well:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
 		local scroll = CreateFrame("ScrollFrame", nil, well, "UIPanelScrollFrameTemplate")
 		scroll:SetPoint("TOPLEFT", 8, -6)
@@ -1324,7 +1313,7 @@ local function showSeenProcs()
 		clear:SetSize(80, 22)
 		clear:SetPoint("BOTTOMRIGHT", -12, 8)
 		clear:SetBackdrop(COPY_BACKDROP)
-		LibStub("BencepoUI-1.0"):Paint(clear, T.panel, 1)
+		UI:Paint(clear, T.panel, 1)
 		clear:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
 		local cfs = clear:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		cfs:SetPoint("CENTER", 0, 0)
@@ -1378,7 +1367,8 @@ local function buildWindow()
 	-- always visible: what you do most
 	local top = win:Banner(86)
 	local _, tiles = top:Tiles(0, 0, 496, 4, {
-		{ "play", "Preview", preview, "Shows Clearcasting and a weapon proc for 6 seconds, with sounds." },
+		{ "play", "Preview", preview, HAS_BIG and "Shows " .. BIG_PROC.label .. " and a weapon proc for 6 seconds, with sounds."
+			or "Shows a weapon proc for 6 seconds, with its sound." },
 		{ "move", "Move icons", function() setMoving(not moving) end,
 			"Drag the icons where you want them. Your recent procs are shown: right-click one to mute or unmute it." },
 		{ "sound", "Unmute all", function() wipe(db.muted); refreshMoveMode() end, "Alerts for every proc again." },
@@ -1389,22 +1379,27 @@ local function buildWindow()
 	top:Text(2, -64, "Muting: click \"Move icons\", then right-click a proc. Open this window with /pfl menu.", 490)
 
 	-- collapsible sections, all closed at first
-	local sec = win:Section("alerts", "Alerts", 146, "bell")
-	sec:Check(L, -8, BIG_PROC.label .. " alert", "Big pulsing icon while " .. BIG_PROC.label
-		.. " is up (Clearcasting for druids, mages and shamans, Shadow Trance from Nightfall for warlocks).",
-		opt("clearcasting", function() pcall(scan, true, false, false) end))
-	sec:Check(L, -32, "Screen flash", "Short blue flash at the screen edges when Clearcasting procs.", opt("flash"))
-	sec:Check(L, -56, "Other procs", "Small icons with countdown for weapon, trinket and talent procs.", opt("procs"))
-	sec:Check(L, -80, "Procs on the target", "Debuffs your weapon or talents put on your target, e.g. Icy Chill or Spell Vulnerability.",
+	-- the big proc's options only for the classes that have one (BIG): without them the left rows move
+	-- up two places and the sliders one (under the right column's three rows)
+	local up = HAS_BIG and 0 or 48
+	local sec = win:Section("alerts", "Alerts", HAS_BIG and 146 or 122, "bell")
+	if HAS_BIG then
+		sec:Check(L, -8, BIG_PROC.label .. " alert", "Big pulsing icon while " .. BIG_PROC.label
+			.. " is up (Clearcasting for druids, mages and shamans, Shadow Trance from Nightfall for warlocks).",
+			opt("clearcasting", function() pcall(scan, true, false, false) end))
+		sec:Check(L, -32, "Screen flash", "Short blue flash at the screen edges when Clearcasting procs.", opt("flash"))
+	end
+	sec:Check(L, -56 + up, "Other procs", "Small icons with countdown for weapon, trinket and talent procs.", opt("procs"))
+	sec:Check(L, -80 + up, "Procs on the target", "Debuffs your weapon or talents put on your target, e.g. Icy Chill or Spell Vulnerability.",
 		opt("targetProcs", function() pcall(scan, false, true, false) end))
 	sec:Check(R, -8, "Only my own procs", "Ignore short buffs other players put on you.", opt("onlyMine"))
 	sec:Check(R, -32, "Reactive abilities", "Overpower and Revenge (warrior), Riposte (rogue), Mongoose Bite and Counterattack (hunter): "
 		.. "shown for the few seconds after a dodge, parry or block opens them. Only your class's ones. Works without \"Other procs\".", opt("reactive", function() pcall(scan, false, false, true) end))
 	sec:Check(R, -56, "Minimap button", "Show the ProcFlare button at the minimap.", opt("showMinimap", applyMinimap))
-	sec:Slider(L, -108, "Longest proc", 5, 120, 5, function() return db.maxDuration end,
+	sec:Slider(L, -108 + (HAS_BIG and 0 or 24), "Longest proc", 5, 120, 5, function() return db.maxDuration end,
 		function(v) db.maxDuration = v end, "Buffs up to this many seconds count as procs.", 170,
 		function(v) return v .. " s" end)
-	sec:Slider(R, -108, "Size", 50, 200, 10, function() return db.scale end,
+	sec:Slider(R, -108 + (HAS_BIG and 0 or 24), "Size", 50, 200, 10, function() return db.scale end,
 		function(v) db.scale = v; layout() end, "Size of the icons in percent.", 170,
 		function(v) return v .. " %" end)
 
@@ -1420,22 +1415,28 @@ local function buildWindow()
 	local packItems = {}
 	for i, p in ipairs(PACKS) do packItems[#packItems + 1] = { i, p.name } end
 	local soundTip = " Your own sounds: SharedMedia addons add theirs to the list. The mouse wheel scrolls it."
-	sec = win:Section("sound", "Sound", 140, "sound")
+	-- without a big proc: no Clearcasting sound; the proc sound moves up, the volume beside the channel,
+	-- and changes play the proc sound
+	local function testSound() return HAS_BIG and db.ccSound or db.procSound end
+	sec = win:Section("sound", "Sound", HAS_BIG and 140 or 96, "sound")
 	sec:Dropdown(L, -6, "Sound pack", 220, packItems, function() return db.pack or 1 end, function(v)
 		local p = PACKS[v]
 		if not p then return end
 		db.pack, db.ccSound, db.procSound = v, p.cc, p.proc
-		playSound(p.cc, true)
-	end, "Melee: drums, horns and steel. Caster: arcane, frost and fire. Sets both sounds below; each can still be changed.")
-	sec:Dropdown(R, -6, "Clearcasting sound", 220, soundItems, function() return db.ccSound end,
-		function(v) db.ccSound = v; playSound(v, true) end, "Sound when Clearcasting procs." .. soundTip)
+		playSound(testSound(), true)
+	end, "Melee: drums, horns and steel. Caster: arcane, frost and fire. "
+		.. (HAS_BIG and "Sets both sounds below; each can still be changed." or "Sets the proc sound; it can still be changed."))
+	if HAS_BIG then
+		sec:Dropdown(R, -6, "Clearcasting sound", 220, soundItems, function() return db.ccSound end,
+			function(v) db.ccSound = v; playSound(v, true) end, "Sound when Clearcasting procs." .. soundTip)
+	end
 	sec:Dropdown(L, -52, "Sound channel", 220, CHANNELS, function() return db.channel end,
-		function(v) db.channel = v; playSound(db.ccSound, true) end,
+		function(v) db.channel = v; playSound(testSound(), true) end,
 		"Which of the game's volume sliders (System > Audio) controls ProcFlare's sounds.")
-	sec:Dropdown(R, -52, "Proc sound", 220, soundItems, function() return db.procSound end,
+	sec:Dropdown(R, HAS_BIG and -52 or -6, "Proc sound", 220, soundItems, function() return db.procSound end,
 		function(v) db.procSound = v; playSound(v, true) end, "Sound when another proc fires." .. soundTip)
-	sec:Slider(L, -100, "Volume", 25, 100, 25, function() return db.volume end,
-		function(v) db.volume = v; playSound(db.ccSound, true) end,
+	sec:Slider(HAS_BIG and L or R, HAS_BIG and -100 or -52, "Volume", 25, 100, 25, function() return db.volume end,
+		function(v) db.volume = v; playSound(testSound(), true) end,
 		"Volume of ProcFlare's own sounds. The game's volume slider for the sound channel applies on top.", 170,
 		function(v) return v .. " %" end)
 
