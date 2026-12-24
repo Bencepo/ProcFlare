@@ -685,7 +685,12 @@ end
 ---------------------------------------------------------------- the icon
 local btn = CreateFrame("Button", BUTTON, UIParent, "SecureActionButtonTemplate")
 btn:SetSize(40, 40)
-btn:SetFrameStrata("MEDIUM")
+-- HIGH, not MEDIUM (#27, Ben: hover only in small spots): the action bars and their container frames
+-- are MEDIUM, so an icon placed on or next to them lost the mouse to them everywhere but the gaps
+-- between their buttons. The whole 40 x 40 (times the size setting) takes the mouse; nothing drawn on
+-- it (border, glow, count, name) is a frame of its own.
+btn:SetFrameStrata("HIGH")
+btn:SetHitRectInsets(0, 0, 0, 0)
 btn:SetClampedToScreen(true)
 btn:SetMovable(true)
 btn:RegisterForClicks("AnyUp", "AnyDown")

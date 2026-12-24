@@ -428,6 +428,7 @@ local STAT_TEXT = { AGI = "Agility", STR = "Strength", STA = "Stamina", INT = "I
 
 local row = CreateFrame("Frame", "ProcFlareConsumables", UIParent)
 row:SetSize(40, 40)
+row:SetFrameStrata("HIGH") -- above the action bars (MEDIUM), as the bar and the rebuff icon
 row:SetMovable(true)
 row:SetClampedToScreen(true)
 row:Hide()
