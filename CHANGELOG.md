@@ -6,6 +6,7 @@ ProcFlare 2.0: a new look for the alerts and the settings window, Rebuff for eve
 
 ### New
 
+- Consumables bar: sits on the action bar layer, so the game's windows (collections, bags, character) open above it instead of under it.
 - Settings in tabs (BencepoUI 33): Alerts, Procs, Rebuff, Consumables, Sounds and Look. A centred header with the logo next to the name, What's new, Report a bug and Website as round buttons, and Export and Import at the bottom. Sections inside a tab are always open; the window opens on the tab you used last; a tab taller than the screen scrolls.
 - New characters: on the first login of a character without its own consumables profile or imbue choice, ProcFlare offers to copy them from another character (same class first, newest first) with a preview. Skip asks never again for that character; "Not for new characters" turns it off (switch under Look > New characters).
 - Report a bug (round bug button in the settings header): a window with the link for a new issue and a report to copy: version, game client, language, the errors this addon caught (with how often) and its last steps. "Clear errors" empties the list.
