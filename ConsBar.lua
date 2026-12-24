@@ -4,8 +4,8 @@
 -- The consumables bar (#27, part 2): one secure button per kind of consumable (food, water, buff food, potions,
 -- flasks, elixirs, scrolls, bandages, weapon oils, explosives, quest items, hearthstone and
 -- slots of your own), each with the best item in your bags, its count, its cooldown and the time left
--- on its buff. Right-click a button for its picker: left-click there keeps an item on the button,
--- right-click uses it once.
+-- on its buff. Right-click a button for its picker: left-click there uses an item once, right-click
+-- (or its pin) keeps it on the button.
 --
 -- Ben's option A: the bar is the only consumables element. In a dungeon or raid, and for two minutes
 -- after a ready check, the buttons for what your role is missing glow (Consumables.lua works it out,
@@ -52,6 +52,7 @@ local DEFAULTS = {
 	consBarAlphaIn = 100,   -- opacity in combat, percent
 	consBarAlphaOut = 100,  -- opacity out of combat, percent
 	consBarBgAlpha = 75,    -- background opacity, percent
+	consBarPicker = "AUTO", -- where the picker opens: AUTO (by the bar's direction), ABOVE, BELOW, RIGHT, LEFT
 	-- visibility (#27 part 3)
 	consBarShow = "ALWAYS", -- ALWAYS, COMBAT (only in combat), NOCOMBAT (only out of combat)
 	consBarInstance = false, -- only in dungeons and raids
@@ -607,54 +608,241 @@ rebuild = function()
 end
 
 ---------------------------------------------------------------- the picker
-local picker = CreateFrame("Frame", "ProcFlareConsPicker", UIParent)
+-- Ben's design B (Dec 2026): a compact list. A header with the logo and the kind's name in Cinzel, a
+-- small "Auto best | Pinned" switch, one row per item (icon, name in its quality colour, effect and
+-- duration below it, count, pin) and a hint along the bottom. About 260 px wide, rows of 27 px, at
+-- most PICK_ROWS rows shown (the mouse wheel scrolls the rest). Each row is a secure button: left-click
+-- uses the item once (type1/item1, set only out of combat), right-click pins it to the bar. The
+-- picker only opens out of combat and closes when combat starts (PLAYER_REGEN_DISABLED).
+local ROW_H, PICK_ROWS, PICK_W, PICK_MAXW = 27, 8, 260, 340
+local HEAD_H, SWITCH_H, FOOT_H = 26, 18, 18
+-- where the picker opens next to its button (consBarPicker; AUTO: by the bar's direction)
+local PICK_AT = { ABOVE = { "BOTTOM", "TOP", 0, 6 }, BELOW = { "TOP", "BOTTOM", 0, -6 },
+	RIGHT = { "LEFT", "RIGHT", 6, 0 }, LEFT = { "RIGHT", "LEFT", -6, 0 } }
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+local ART = "Interface\\AddOns\\ProcFlare\\Libs\\BencepoUI\\art\\"
+local picker = CreateFrame("Frame", "ProcFlareConsPicker", UIParent, "BackdropTemplate")
 picker:SetFrameStrata("DIALOG")
 picker:SetClampedToScreen(true)
+picker:EnableMouse(true)
+picker:EnableMouseWheel(true)
 picker:Hide()
-picker.bg = picker:CreateTexture(nil, "BACKGROUND")
-picker.bg:SetAllPoints()
-picker.bg:SetColorTexture(0.055, 0.063, 0.141, 0.95)
-picker.title = picker:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-picker.title:SetPoint("TOPLEFT", 6, -6)
-picker.hint = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-picker.hint:SetPoint("TOPLEFT", 6, -20)
-picker.hint:SetText("Left-click: keep on the bar. Right-click: use once.")
+picker.list, picker.offset = {}, 0
 local picks = {}
-local PER_ROW = 6
 
--- Clears the pin of the picker's kind (back to the best item) or removes your own slot.
-picker.auto = CreateFrame("Button", nil, picker, "UIPanelButtonTemplate")
-picker.auto:SetSize(90, 20)
-picker.auto:SetPoint("TOPRIGHT", -6, -4)
-picker.auto:SetScript("OnClick", function()
+-- ProcFlare's menu colours (slate when the logo look is off); the accent is ProcFlare's blue
+function picker.Theme()
+	local T = ns.T or picker.slate
+	if not T then
+		T = { bg = { 0.059, 0.075, 0.094, 0.97 }, panel = { 0.110, 0.137, 0.173, 1 },
+			line = { 0.157, 0.192, 0.235, 1 }, well = { 0.043, 0.055, 0.071, 1 },
+			text = { 0.902, 0.914, 0.933, 1 }, muted = { 0.553, 0.592, 0.647, 1 } }
+		picker.slate = T
+	end
+	return T, T.accent or ns.ACCENT or { 0.31, 0.70, 1, 1 }
+end
+
+local function solid(parent, layer, sub)
+	local t = parent:CreateTexture(nil, layer or "BACKGROUND", nil, sub)
+	t:SetTexture(WHITE)
+	return t
+end
+local function setColor(t, c, a) t:SetVertexColor(c[1], c[2], c[3], a or c[4] or 1) end
+
+-- The largest font size from `big` down to `small` (half steps) at which fs's text fits in width w.
+-- Never cut: below `small` the caller makes the picker wider instead.
+local function fitText(fs, file, big, small, w)
+	local size = big
+	fs:SetFont(file, size, "")
+	while size > small and (fs:GetStringWidth() or 0) > w do
+		size = size - 0.5
+		fs:SetFont(file, size, "")
+	end
+	return (fs:GetStringWidth() or 0) <= w
+end
+
+-- frame
+picker.bg = solid(picker)
+picker.bg:SetAllPoints()
+picker.edge = CreateFrame("Frame", nil, picker, "BackdropTemplate")
+picker.edge:SetAllPoints()
+picker.edge:SetBackdrop({ edgeFile = WHITE, edgeSize = 1 })
+-- header: logo and the kind's name, centred
+picker.head = solid(picker, "BACKGROUND", 1)
+picker.head:SetPoint("TOPLEFT", 1, -1)
+picker.head:SetPoint("TOPRIGHT", -1, -1)
+picker.head:SetHeight(HEAD_H - 1)
+picker.headLine = solid(picker, "BORDER")
+picker.headLine:SetPoint("TOPLEFT", 1, -HEAD_H)
+picker.headLine:SetPoint("TOPRIGHT", -1, -HEAD_H)
+picker.headLine:SetHeight(1)
+picker.logo = picker:CreateTexture(nil, "ARTWORK")
+picker.logo:SetTexture("Interface\\AddOns\\ProcFlare\\Icons\\minimap")
+picker.logo:SetSize(16, 16)
+picker.title = picker:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+picker.title:SetWordWrap(false)
+-- footer hint
+picker.footLine = solid(picker, "BORDER")
+picker.footLine:SetPoint("BOTTOMLEFT", 1, FOOT_H)
+picker.footLine:SetPoint("BOTTOMRIGHT", -1, FOOT_H)
+picker.footLine:SetHeight(1)
+picker.hint = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+picker.hint:SetPoint("BOTTOM", 0, 4)
+picker.hint:SetWordWrap(false)
+picker.hint:SetText("Left · use once     Right · pin to the bar")
+picker.empty = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+picker.empty:SetText("Nothing usable in your bags.")
+-- scroll position, a thin bar along the right edge of the rows
+picker.thumb = solid(picker, "ARTWORK")
+picker.thumb:SetWidth(2)
+
+-- The switch: "Auto best" (the best item for your role) or "Pinned" (the item you keep on the button).
+-- Your own slots have no best item: "Remove slot" in its place.
+picker.sw = CreateFrame("Frame", nil, picker, "BackdropTemplate")
+picker.sw:SetHeight(SWITCH_H)
+picker.sw:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+picker.seg = {}
+for i, label in ipairs({ "Auto best", "Pinned", "Remove slot" }) do
+	local s = CreateFrame("Button", nil, picker.sw)
+	s:SetHeight(SWITCH_H - 4)
+	s.fill = solid(s)
+	s.fill:SetAllPoints()
+	s.text = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	s.text:SetPoint("CENTER")
+	s.text:SetText(label)
+	s:SetScript("OnClick", function() picker.Switch(i) end)
+	picker.seg[i] = s
+end
+picker.seg[1].tip = "The best item in your bags for your role, chosen by itself."
+picker.seg[2].tip = "Keep the item on the button now; right-click or the pin of a row keeps another one."
+picker.seg[3].tip = "Take this slot of your own off the bar."
+for _, s in ipairs(picker.seg) do
+	s:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(self.text:GetText(), 1, 1, 1)
+		GameTooltip:AddLine(self.tip, nil, nil, nil, true)
+		GameTooltip:Show()
+	end)
+	s:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+-- The item pinned on the picker's button (nil: Auto best), and its kind's own slot.
+function picker.PinOf(r)
+	local d = charData()
+	if r.kind == "CUSTOM" then return r.custom and d.custom[r.custom] end
+	local id = d.pins[r.kind]
+	return id and items[id] and id or nil
+end
+
+-- Pins an item to the picker's button; toggle: a click on the pin of the item already pinned unpins it.
+function picker.Pin(it, close, toggle)
+	local r = picker.owner and picker.owner.entry
+	if not r or not it or InCombatLockdown() then return end
+	local d = charData()
+	if r.kind == "CUSTOM" then
+		if r.custom then d.custom[r.custom] = it.id end
+	elseif toggle and d.pins[r.kind] == it.id then
+		d.pins[r.kind] = nil
+	else
+		d.pins[r.kind] = it.id
+	end
+	rebuild()
+	if close then closePicker() else picker.Fill() end
+end
+
+function picker.Switch(i)
 	local r = picker.owner and picker.owner.entry
 	if not r or InCombatLockdown() then return end
 	local d = charData()
-	if r.custom then
-		if d.custom[r.custom] then table.remove(d.custom, r.custom) end
-	else
+	if i == 1 then
 		d.pins[r.kind] = nil
+	elseif i == 2 then
+		if picker.PinOf(r) or not r.id then return end
+		d.pins[r.kind] = r.id
+	else
+		if r.custom and d.custom[r.custom] then table.remove(d.custom, r.custom) end
+		closePicker()
+		rebuild()
+		return
 	end
-	closePicker()
 	rebuild()
-end)
+	picker.Fill()
+end
 
-local function pickButton(i)
+-- One row: a secure button the width of the picker.
+function picker.Row(i)
 	if picks[i] then return picks[i] end
-	local b = makeButton(picker, "ProcFlareConsPick" .. i)
+	local b = CreateFrame("Button", "ProcFlareConsPick" .. i, picker, "SecureActionButtonTemplate")
+	b:SetHeight(ROW_H)
+	b:RegisterForClicks("AnyUp", "AnyDown")
+	b.sel = solid(b)
+	b.sel:SetAllPoints()
+	b.hover = solid(b, "HIGHLIGHT")
+	b.hover:SetAllPoints()
+	b.hover:SetVertexColor(1, 1, 1, 0.06)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetSize(ROW_H - 5, ROW_H - 5)
+	b.icon:SetPoint("LEFT", 6, 0)
+	b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	b.iconEdge = solid(b, "BORDER")
+	b.iconEdge:SetPoint("TOPLEFT", b.icon, -1, 1)
+	b.iconEdge:SetPoint("BOTTOMRIGHT", b.icon, 1, -1)
+	b.iconEdge:SetVertexColor(0, 0, 0, 1)
+	b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+	b.cd:SetAllPoints(b.icon)
+	b.cd:EnableMouse(false)
+	b.cd:SetHideCountdownNumbers(true)
+	-- the best item for your role: a small star on the icon
+	b.star = b:CreateTexture(nil, "OVERLAY")
+	b.star:SetTexture(ART .. "star")
+	b.star:SetSize(10, 10)
+	b.star:SetPoint("TOPLEFT", b.icon, -2, 2)
+	b.name = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 7, 1)
+	b.name:SetJustifyH("LEFT")
+	b.name:SetWordWrap(false)
+	b.eff = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.eff:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 7, -1)
+	b.eff:SetJustifyH("LEFT")
+	b.eff:SetWordWrap(false)
+	b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.count:SetJustifyH("RIGHT")
+	b.count:SetWordWrap(false)
+	-- the pin: a head and a needle, accent and solid when this item is pinned, faint otherwise
+	b.pin = CreateFrame("Button", nil, b)
+	b.pin:SetSize(16, ROW_H)
+	b.pin:SetPoint("RIGHT", -5, 0)
+	b.pin.head = b.pin:CreateTexture(nil, "ARTWORK")
+	b.pin.head:SetTexture(ART .. "circle")
+	b.pin.head:SetSize(8, 8)
+	b.pin.head:SetPoint("CENTER", 0, 3)
+	b.pin.needle = solid(b.pin, "ARTWORK")
+	b.pin.needle:SetSize(2, 6)
+	b.pin.needle:SetPoint("TOP", b.pin.head, "BOTTOM", 0, 1)
+	b.count:SetPoint("RIGHT", b.pin, "LEFT", -4, 0)
+	b.pin:SetScript("OnClick", function(self) picker.Pin(self:GetParent().entry, false, true) end)
+	b.pin:SetScript("OnEnter", function(self)
+		local on = self:GetParent().pinned
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(on and "Pinned to the bar" or "Pin to the bar", 1, 1, 1)
+		GameTooltip:AddLine(on and "Click: back to the best item for your role." or "Click: keep this item on the button.",
+			nil, nil, nil, true)
+		GameTooltip:Show()
+	end)
+	b.pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	b:SetScript("OnEnter", function(self)
 		if not self.entry then return end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetOwner(self, "ANCHOR_NONE")
+		GameTooltip:SetPoint("TOPLEFT", picker, "TOPRIGHT", 4, 0)
 		GameTooltip:SetItemByID(self.entry.id)
 		GameTooltip:Show()
 	end)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	b:SetScript("PostClick", function(self, button, down)
 		if down or not self.entry or InCombatLockdown() then return end
-		local r = picker.owner and picker.owner.entry
-		if button == "LeftButton" and r then
-			local d = charData()
-			if r.kind == "CUSTOM" then d.custom[r.custom] = self.entry.id else d.pins[r.kind] = self.entry.id end
+		if button == "RightButton" then
+			picker.Pin(self.entry, true)
+			return
 		end
 		closePicker()
 		C_Timer.After(0.3, rebuild)
@@ -667,10 +855,192 @@ closePicker = function()
 	if InCombatLockdown() then return end
 	for _, b in ipairs(picks) do
 		b.entry = nil
+		b:SetAttribute("type1", nil)
 		b:SetAttribute("type2", nil)
 	end
 	picker.owner = nil
 	picker:Hide()
+end
+
+-- Opens the picker beside its button: consBarPicker, or AUTO: above a horizontal bar's button (below
+-- without room above), right of a vertical bar's (left without room). Clamped to the screen.
+function picker.Place(owner)
+	local s = bar:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	picker:SetScale(s)
+	local mode = PICK_AT[db.consBarPicker] and db.consBarPicker or "AUTO"
+	if mode == "AUTO" then
+		local k = owner:GetEffectiveScale() / UIParent:GetEffectiveScale()
+		local l, r, b, t = owner:GetLeft(), owner:GetRight(), owner:GetBottom(), owner:GetTop()
+		local w, h = picker:GetWidth() * s, picker:GetHeight() * s
+		if db.consBarDir == "DOWN" or db.consBarDir == "UP" then
+			local noRight = r and r * k + 6 * s + w > UIParent:GetWidth()
+			mode = (noRight and l and l * k - 6 * s - w >= 0) and "LEFT" or "RIGHT"
+		else
+			local noTop = t and t * k + 6 * s + h > UIParent:GetHeight()
+			mode = (noTop and b and b * k - 6 * s - h >= 0) and "BELOW" or "ABOVE"
+		end
+	end
+	local a = PICK_AT[mode]
+	picker:ClearAllPoints()
+	picker:SetPoint(a[1], owner, a[2], a[3], a[4])
+end
+
+-- Fills the picker for its button: list, rows from the scroll offset, sizes, colours.
+function picker.Fill()
+	local owner = picker.owner
+	local r = owner and owner:IsShown() and owner.entry
+	if not r or InCombatLockdown() then
+		closePicker()
+		return
+	end
+	local list = wipe(picker.list)
+	if r.kind == "CUSTOM" then
+		for _, it in pairs(items) do list[#list + 1] = it end
+		tsort(list, function(a, b) return a.kind ~= b.kind and a.kind < b.kind or (a.kind == b.kind and a.id < b.id) end)
+	else
+		for _, it in ipairs(byKind[r.kind] or {}) do list[#list + 1] = it end
+	end
+	for i = MAX_PICKS + 1, #list do list[i] = nil end
+	local n = #list
+	picker.offset = max(0, min(picker.offset, n - PICK_ROWS))
+	local shown = min(n, PICK_ROWS)
+	local T, accent = picker.Theme()
+	local pinned = picker.PinOf(r)
+	local best = r.kind ~= "CUSTOM" and list[1]
+	local nameFont = (GameFontHighlight:GetFont())
+	local smallFont = (GameFontHighlightSmall:GetFont())
+
+	-- rows: what each shows, then the width they need at the smallest font sizes
+	local need = 0
+	for i = 1, max(shown, #picks) do
+		local b = (i <= shown and picker.Row(i)) or picks[i]
+		local it = i <= shown and list[i + picker.offset]
+		if it then
+			b.entry = it
+			b.pinned = (it.id == pinned)
+			setAction(b, it, 1) -- left-click: use once
+			b:SetAttribute("type2", nil) -- right-click: PostClick pins
+			b.icon:SetTexture(C.itemIcon(it.id))
+			local q = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(it.id)
+			local qr, qg, qb
+			if q and readable(q) and C_Item.GetItemQualityColor then qr, qg, qb = C_Item.GetItemQualityColor(q) end
+			b.name:SetText(C.itemName(it.id))
+			if readable(qr) and readable(qg) and readable(qb) then b.name:SetTextColor(qr, qg, qb) else setColor(b.name, T.text) end
+			b.eff:SetText(C.effectLine and C.effectLine(it.effect) or KIND_NAME[it.kind] or "")
+			setColor(b.eff, T.muted)
+			local c = C.itemCount(it.id)
+			b.count:SetText(readable(c) and ("×" .. c) or "")
+			setColor(b.count, T.text)
+			b.count:SetFont(smallFont, 11, "")
+			b.star:SetShown(it == best)
+			setColor(b.star, accent)
+			local cur = it.id == r.id
+			b.sel:SetVertexColor(accent[1], accent[2], accent[3], cur and 0.16 or 0)
+			setColor(b.iconEdge, cur and accent or { 0, 0, 0, 1 })
+			local pc = b.pinned and accent or T.text
+			b.pin.head:SetVertexColor(pc[1], pc[2], pc[3], b.pinned and 1 or 0.3)
+			b.pin.needle:SetVertexColor(pc[1], pc[2], pc[3], b.pinned and 1 or 0.3)
+			local start, duration, enable = C_Container.GetItemCooldown(it.id)
+			if readable(start) and readable(duration) and readable(enable) and enable ~= 0 and enable ~= false
+				and duration > 1.5 then
+				b.cd:SetCooldown(start, duration)
+			else
+				b.cd:Clear()
+			end
+			-- text room: icon (6 + 22 + 7), count, pin (5 + 16 + 4), 6 px to spare
+			local fixed = 6 + (ROW_H - 5) + 7 + (b.count:GetStringWidth() or 0) + 4 + 16 + 5 + 6
+			b.name:SetFont(nameFont, 9, "")
+			b.eff:SetFont(smallFont, 8, "")
+			need = max(need, fixed + max(b.name:GetStringWidth() or 0, b.eff:GetStringWidth() or 0))
+			b.fixed = fixed
+			b:Show()
+		else
+			b.entry, b.pinned = nil, nil
+			b:SetAttribute("type1", nil)
+			b:SetAttribute("type2", nil)
+			b:Hide()
+		end
+	end
+
+	-- header
+	picker.title:SetText(KIND_NAME[r.kind])
+	setColor(picker.title, T.text)
+	local W = min(PICK_MAXW, max(PICK_W, math.ceil(need)))
+	local UI = ns.UI or (LibStub and LibStub("BencepoUI-1.0", true))
+	if UI and UI.TitleFont then UI:TitleFont(picker.title, "ProcFlare", 13, "GameFontNormal") end
+	local titleFile = picker.title:GetFont()
+	if titleFile and not fitText(picker.title, titleFile, 13, 9, W - 40) then
+		W = min(PICK_MAXW, math.ceil(picker.title:GetStringWidth() + 40))
+	end
+	local tw = (picker.title:GetStringWidth() or 0)
+	picker.logo:ClearAllPoints()
+	picker.logo:SetPoint("TOPLEFT", floor((W - (16 + 7 + tw)) / 2), -floor((HEAD_H - 16) / 2))
+	picker.title:ClearAllPoints()
+	picker.title:SetPoint("LEFT", picker.logo, "RIGHT", 7, 0)
+
+	-- switch: Auto best | Pinned (your own slots: Remove slot)
+	local y = -HEAD_H - 5
+	local custom = r.kind == "CUSTOM"
+	local segs = custom and { 3 } or { 1, 2 }
+	local showSwitch = not custom or (r.custom and r.id)
+	for _, s in ipairs(picker.seg) do s:Hide() end
+	picker.sw:SetShown(showSwitch and true or false)
+	if showSwitch then
+		local x = 2
+		for _, i in ipairs(segs) do
+			local s = picker.seg[i]
+			s.text:SetFont(smallFont, 10, "")
+			local on = (i == 1 and not pinned) or (i == 2 and pinned)
+			s:SetWidth(floor((s.text:GetStringWidth() or 40) + 18))
+			s:ClearAllPoints()
+			s:SetPoint("LEFT", picker.sw, "LEFT", x, 0)
+			s.fill:SetVertexColor(accent[1], accent[2], accent[3], on and 1 or 0)
+			if on then s.text:SetTextColor(0.04, 0.03, 0.02) else setColor(s.text, T.text) end
+			x = x + s:GetWidth()
+			s:Show()
+		end
+		picker.sw:SetWidth(x + 2)
+		picker.sw:ClearAllPoints()
+		picker.sw:SetPoint("TOP", 0, y)
+		picker.sw:SetBackdropColor(T.well[1], T.well[2], T.well[3], 1)
+		picker.sw:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
+		y = y - SWITCH_H - 4
+	end
+
+	-- rows, each text at the largest size that fits (never cut)
+	for i = 1, shown do
+		local b = picks[i]
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", 1, y - (i - 1) * ROW_H)
+		b:SetPoint("TOPRIGHT", -1, y - (i - 1) * ROW_H)
+		local room = W - 2 - b.fixed
+		fitText(b.name, nameFont, 12, 9, room)
+		fitText(b.eff, smallFont, 10, 8, room)
+	end
+	picker.empty:SetShown(n == 0)
+	setColor(picker.empty, T.muted)
+	picker.empty:ClearAllPoints()
+	picker.empty:SetPoint("TOP", 0, y - 7)
+	local rowsH = max(1, shown) * ROW_H
+	-- scroll position
+	picker.thumb:SetShown(n > PICK_ROWS)
+	if n > PICK_ROWS then
+		local th = max(12, floor(rowsH * PICK_ROWS / n))
+		picker.thumb:ClearAllPoints()
+		picker.thumb:SetPoint("TOPRIGHT", -1, y - floor((rowsH - th) * picker.offset / (n - PICK_ROWS)))
+		picker.thumb:SetHeight(th)
+		setColor(picker.thumb, accent, 0.7)
+	end
+
+	-- frame and footer
+	setColor(picker.bg, T.bg, 0.97)
+	setColor(picker.head, T.well)
+	setColor(picker.headLine, T.line)
+	setColor(picker.footLine, T.line)
+	picker.edge:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
+	fitText(picker.hint, smallFont, 10, 8, W - 12)
+	setColor(picker.hint, T.muted)
+	picker:SetSize(W, -y + rowsH + 4 + FOOT_H)
 end
 
 openPicker = function(owner)
@@ -679,46 +1049,25 @@ openPicker = function(owner)
 		closePicker()
 		return
 	end
-	local r = owner.entry
-	local list = {}
-	if r.kind == "CUSTOM" then
-		for _, it in pairs(items) do list[#list + 1] = it end
-		tsort(list, function(a, b) return a.kind ~= b.kind and a.kind < b.kind or (a.kind == b.kind and a.id < b.id) end)
-	else
-		for _, it in ipairs(byKind[r.kind] or {}) do list[#list + 1] = it end
-	end
-	local n = min(#list, MAX_PICKS)
-	for i = 1, max(n, #picks) do
-		local b = (i <= n and pickButton(i)) or picks[i]
-		local it = list[i]
-		if it and i <= n then
-			b.entry = it
-			b:SetAttribute("type1", nil)
-			setAction(b, it, 2)
-			b.icon:SetTexture(C.itemIcon(it.id))
-			b.icon:SetDesaturated(false)
-			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", 6 + ((i - 1) % PER_ROW) * (SIZE + GAP), -38 - floor((i - 1) / PER_ROW) * (SIZE + GAP))
-			b:Show()
-			paint(b)
-		else
-			b.entry = nil
-			b:SetAttribute("type2", nil)
-			b:Hide()
-		end
-	end
-	picker.title:SetText(KIND_NAME[r.kind] .. (n == 0 and ": nothing usable in your bags" or ""))
-	picker.auto:SetText(r.kind == "CUSTOM" and "Remove slot" or "Automatic")
-	picker.auto:SetShown(r.custom ~= nil and r.id ~= nil or (r.kind ~= "CUSTOM" and r.pinned))
-	local rows = max(1, floor((n + PER_ROW - 1) / PER_ROW))
-	picker:SetSize(max(260, min(n, PER_ROW) * (SIZE + GAP) + 8), 44 + rows * (SIZE + GAP))
-	picker:SetScale(bar:GetEffectiveScale() / UIParent:GetEffectiveScale())
-	picker:ClearAllPoints()
-	picker:SetPoint("BOTTOM", owner, "TOP", 0, 6)
 	picker.owner = owner
+	picker.offset = 0
+	picker.Fill()
+	if not picker.owner then return end
+	picker.Place(owner)
 	picker.idle = 0
 	picker:Show()
 end
+
+-- the mouse wheel scrolls a list longer than PICK_ROWS (attributes change: out of combat only)
+picker:SetScript("OnMouseWheel", function(self, delta)
+	if InCombatLockdown() or not self.owner then return end
+	local n = #self.list
+	local o = max(0, min(self.offset - delta, n - PICK_ROWS))
+	if o ~= self.offset then
+		self.offset = o
+		self.Fill()
+	end
+end)
 
 -- closes by itself when the mouse has left it for two seconds
 picker:SetScript("OnUpdate", function(self, elapsed)
@@ -1210,7 +1559,7 @@ end
 -- Settings: two sections of ProcFlare's window, the bar's layout and when it shows. The bar's main
 -- switch is above the tiles (ns.ConsBarGrid).
 function ns.ConsBarOptions(win, L, R)
-	local sec = win:Section("consbar", "Bar layout", 244, "grid")
+	local sec = win:Section("consbar", "Bar layout", 266, "grid")
 	local function set(key, layout)
 		return function(v)
 			db[key] = v
@@ -1263,12 +1612,18 @@ function ns.ConsBarOptions(win, L, R)
 			db.consBarBorderColor = { c[1], c[2], c[3] }
 			rebuild()
 		end)
+	sec:Dropdown(L, -220, "Picker position", 170, { { "AUTO", "Auto" }, { "ABOVE", "Above" }, { "BELOW", "Below" },
+		{ "RIGHT", "Right" }, { "LEFT", "Left" } }, function() return db.consBarPicker or "AUTO" end, function(v)
+			db.consBarPicker = v
+			closePicker()
+		end, "Where the item picker opens next to its button (right-click a button). Auto: above the button on a "
+		.. "horizontal bar (below without room above), to the right on a vertical bar (left without room).")
 	local reset = sec:Button("Default colours", 140, function()
 		db.consBarBgColor, db.consBarBorderColor = nil, nil
 		rebuild()
 		if ns.win then ns.win:Refresh() end
 	end, "Background and borders in ProcFlare's colours again.")
-	reset:SetPoint("TOPLEFT", L, -220)
+	reset:SetPoint("TOPLEFT", R, -236)
 
 	local vis = win:Section("consbarshow", "When the bar shows", 112, "eye")
 	vis:Dropdown(L, -6, "Show", 200, { { "ALWAYS", "Always" }, { "COMBAT", "Only in combat" },
