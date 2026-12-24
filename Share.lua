@@ -91,7 +91,7 @@ function ns.ShareInit(db)
 				end)
 				for _, x in ipairs(list) do
 					local c = chars[x[1]]
-					if c and c.class then x[2] = x[1] .. " (" .. (_G.LOCALIZED_CLASS_NAMES_MALE and _G.LOCALIZED_CLASS_NAMES_MALE[c.class] or c.class) .. ")" end
+					if c and c.class then x[2] = x[1] .. " (" .. (_G["LOCALIZED_CLASS_NAMES_MALE"] and _G["LOCALIZED_CLASS_NAMES_MALE"][c.class] or c.class) .. ")" end
 				end
 				return list
 			end,
