@@ -1,11 +1,16 @@
 -- ProcFlare: Consumables bar
 -- Copyright (c) 2026 Bencepo. All rights reserved.
 --
--- The consumables bar (#27, part 2): one secure button per kind of consumable (food, drink, potions,
+-- The consumables bar (#27, part 2): one secure button per kind of consumable (food, water, buff food, potions,
 -- flasks, elixirs, scrolls, bandages, weapon oils, explosives, quest items, hearthstone and
 -- slots of your own), each with the best item in your bags, its count, its cooldown and the time left
 -- on its buff. Right-click a button for its picker: left-click there keeps an item on the button,
 -- right-click uses it once.
+--
+-- Ben's option A: the bar is the only consumables element. In a dungeon or raid, and for two minutes
+-- after a ready check, the buttons for what your role is missing glow (Consumables.lua works it out,
+-- ns.ConsMissing); a buff that runs out soon gets a red edge with the time left; healing and mana
+-- potions and explosives below their limit show a red count.
 --
 -- Like the watcher (Consumables.lua) everything is read from the game: the kind of an item from its
 -- use spell's description and its item class, what it is worth from the item level and the stats your
@@ -52,7 +57,7 @@ local BG = { 0.055, 0.063, 0.141 }
 
 -- The kinds, in bar order: key, name, icon when there is nothing to show (samples in Edit Mode).
 local KINDS = {
-	{ "FOOD", "Food" }, { "DRINK", "Drink" }, { "CONJURED", "Conjured food and water" },
+	{ "FOOD", "Food" }, { "DRINK", "Water" }, { "BUFFFOOD", "Buff food" }, { "CONJURED", "Conjured food and water" },
 	{ "HEALING", "Healing potion" }, { "HEALTHSTONE", "Healthstone" }, { "MANA", "Mana potion" },
 	{ "RUNE", "Rune" }, { "POTION", "Other potion" }, { "PROTECTION", "Protection potion" },
 	{ "FLASK", "Flask" }, { "ELIXIR", "Elixir" }, { "JUJU", "Juju" }, { "SCROLL", "Scroll" },
@@ -73,9 +78,13 @@ for _, k in ipairs(KINDS) do
 		_G["BINDING_NAME_" .. bindName(k[1])] = k[2]
 	end
 end
--- the watcher's kinds and the bar's
-local FROM_WATCHER = { FLASK = "FLASK", ELIXIR = "ELIXIR", SCROLL = "SCROLL", FOOD = "FOOD", CHILI = "FOOD",
-	ALCOHOL = "FOOD", WEAPON = "WEAPON", HEALPOT = "HEALING", MANAPOT = "MANA", BOMB = "EXPLOSIVE" }
+-- the warnings' kinds (Consumables.lua) and the bar's: Well Fed food, Dragonbreath Chili and drinks such
+-- as rum are buff food (Ben, 2a and the split of Food / Water / Buff food)
+local FROM_WATCHER = { FLASK = "FLASK", ELIXIR = "ELIXIR", SCROLL = "SCROLL", FOOD = "BUFFFOOD", CHILI = "BUFFFOOD",
+	ALCOHOL = "BUFFFOOD", WEAPON = "WEAPON", HEALPOT = "HEALING", MANAPOT = "MANA", BOMB = "EXPLOSIVE" }
+-- low stock: the bar's kind and the switch of the warnings it follows (consKind<KEY>)
+local LOW_KIND = { HEALING = "HEALPOT", MANA = "MANAPOT", EXPLOSIVE = "BOMB" }
+local RED = { 1, 0.25, 0.2 }
 
 local db, PREFIX
 local C -- ns.Cons, the watcher's readers
@@ -224,7 +233,10 @@ local function onEnter(self)
 		GameTooltip:AddLine(KIND_NAME[r.kind])
 		GameTooltip:AddLine("An empty slot of your own.", 0.8, 0.8, 0.8, true)
 	end
-	if r.id then
+	if r.glow then
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine("Missing: " .. C.missingText(r.glow), 1, 0.82, 0.3, true)
+	elseif r.id then
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine((r.pinned and "Kept on the bar: " or "Best in your bags: ") .. KIND_NAME[r.kind], 0.45, 0.83, 0.78)
 	end
@@ -265,6 +277,19 @@ end
 local function barButton(key)
 	if buttons[key] then return buttons[key] end
 	local b = makeButton(bar, "ProcFlareConsBar" .. key)
+	-- the glow for what is missing: a soft ring in the accent colour that pulses (no frame: never takes the mouse)
+	b.glow = b:CreateTexture(nil, "OVERLAY", nil, 2)
+	b.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+	b.glow:SetBlendMode("ADD")
+	b.glow:SetPoint("TOPLEFT", -14, 14)
+	b.glow:SetPoint("BOTTOMRIGHT", 14, -14)
+	b.glow:Hide()
+	b.pulse = b.glow:CreateAnimationGroup()
+	b.pulse:SetLooping("BOUNCE")
+	local fade = b.pulse:CreateAnimation("Alpha")
+	fade:SetFromAlpha(1)
+	fade:SetToAlpha(0.35)
+	fade:SetDuration(0.7)
 	b:SetScript("OnEnter", onEnter)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	-- right-click: the picker (the secure part only knows type1)
@@ -304,7 +329,22 @@ local function paint(b)
 	local c = C.itemCount(r.id)
 	local known = readable(c)
 	b.count:SetText(known and c > 1 and tostring(c) or "")
+	b.count:SetTextColor(1, 1, 1)
 	b.icon:SetDesaturated(known and c == 0 or placeholder)
+	-- potions and explosives running low: the count of all of that kind in red (5a)
+	local low, limit = LOW_KIND[r.kind], db.consCombatMin or 5
+	if low and limit > 0 and db["consKind" .. low] ~= false and not placeholder
+		and (r.kind ~= "MANA" or (UnitPowerMax("player", 0) or 0) > 0) then
+		local n = 0
+		for _, it in ipairs(byKind[r.kind] or {}) do
+			local k = C.itemCount(it.id)
+			if readable(k) then n = n + k end
+		end
+		if n < limit then
+			b.count:SetText(tostring(n))
+			b.count:SetTextColor(RED[1], RED[2], RED[3])
+		end
+	end
 	if readable(start) and readable(duration) and readable(enable) and enable ~= 0 and enable ~= false
 		and duration > 1.5 then
 		b.cd:SetCooldown(start, duration)
@@ -317,11 +357,17 @@ local function paint(b)
 		if readable(has) and has and readable(ms) then exp = GetTime() + ms / 1000 end
 	elseif r.spell then
 		exp = bySpell[r.spell] or byName[C_Spell.GetSpellName and C_Spell.GetSpellName(r.spell) or ""]
-		if not exp and r.kind == "FOOD" then
+		if not exp and r.kind == "BUFFFOOD" then
 			for name in pairs(C.FED_NAMES) do exp = exp or byName[name] end
 		end
 	end
 	b.timer:SetText(exp and remaining(exp) or "")
+	-- a buff that runs out soon: a red edge and the time left in red (3b: below consRedMin minutes)
+	local left = exp and exp - GetTime()
+	local red = db.consRedEdge and left and left > 0 and left < (db.consRedMin or 5) * 60 and not placeholder
+	local col = red and RED or ns.ConsBarBorderColor()
+	b.border:SetColorTexture(col[1], col[2], col[3], 1)
+	if red then b.timer:SetTextColor(RED[1], RED[2], RED[3]) else b.timer:SetTextColor(0.45, 0.83, 0.78) end
 end
 
 local function paintAll()
@@ -330,7 +376,9 @@ local function paintAll()
 	end
 end
 
--- The buttons to show: one per kind with an item, your own slots.
+-- The buttons to show: one per kind with an item, your own slots. glowFor: bar kind -> the entry of
+-- ns.ConsMissing() that kind shows now (the best missing one; 1a: the next one once it is up).
+local glowFor = {}
 local function entries()
 	local list, d = {}, charData()
 	for _, k in ipairs(KINDS) do
@@ -347,15 +395,23 @@ local function entries()
 			if #d.custom < MAX_CUSTOM then list[#list + 1] = { key = "CUSTOMADD", kind = "CUSTOM", custom = #d.custom + 1 } end
 		else
 			local pin = d.pins[kind] and items[d.pins[kind]]
+			if pin and pin.kind ~= kind then pin = nil end -- kept before the split of Food / Water / Buff food
 			local it = pin or (byKind[kind] and byKind[kind][1])
-			if it then list[#list + 1] = { key = kind, kind = kind, id = it.id, spell = it.spell, pinned = pin and true } end
+			local g = glowFor[kind]
+			if g then
+				-- what is missing wins over the item you keep on the button
+				local gi = items[g.id]
+				list[#list + 1] = { key = kind, kind = kind, id = g.id, spell = gi and gi.spell, glow = g }
+			elseif it then
+				list[#list + 1] = { key = kind, kind = kind, id = it.id, spell = it.spell, pinned = pin and true }
+			end
 		end
 	end
 	return list
 end
 
 local SAMPLES = { { key = "FLASK", kind = "FLASK", id = 13510 }, { key = "ELIXIR", kind = "ELIXIR", id = 13452 },
-	{ key = "FOOD", kind = "FOOD", id = 13928 } }
+	{ key = "BUFFFOOD", kind = "BUFFFOOD", id = 13928 } }
 
 -- Button i: along the direction, a new row (or column) after "per row" buttons.
 local CORNER = { RIGHT = "TOPLEFT", LEFT = "TOPRIGHT", DOWN = "TOPLEFT", UP = "BOTTOMLEFT" }
@@ -372,6 +428,12 @@ local function place(b, i)
 	b:SetSize(size, size)
 	b:ClearAllPoints()
 	b:SetPoint(CORNER[dir], bar, CORNER[dir], x, y)
+	if b.glow then
+		-- the ring of the texture sits at about 0.6 of its size: grows with the button
+		local o = floor(size * 0.4 + 0.5)
+		b.glow:SetPoint("TOPLEFT", -o, o)
+		b.glow:SetPoint("BOTTOMRIGHT", o, -o)
+	end
 	local col = ns.ConsBarBorderColor()
 	b.border:SetColorTexture(col[1], col[2], col[3], 1)
 	local key = GetBindingKey and GetBindingKey(bindName(b.entry and b.entry.key or ""))
@@ -391,16 +453,18 @@ end
 
 -- When the bar shows: the game's secure visibility for combat, group and death (it switches in combat
 -- too); instance and flight path are looked at out of combat.
+local glowing = false -- a button glows: out of combat the bar shows whatever its setting says (4a)
 local function visibility(n)
 	if placeholder then return "show" end
 	if not db.consBar or n == 0 then return "hide" end
-	if db.consBarInstance then
-		local _, itype = IsInInstance()
-		if itype ~= "party" and itype ~= "raid" then return "hide" end
-	end
-	if db.consBarHideTaxi and UnitOnTaxi("player") then return "hide" end
 	local c = ""
 	if db.consBarHideDead then c = c .. "[@player,dead] hide; " end
+	if glowing then c = c .. "[nocombat] show; " end
+	if db.consBarInstance then
+		local _, itype = IsInInstance()
+		if itype ~= "party" and itype ~= "raid" then return c .. "hide" end
+	end
+	if db.consBarHideTaxi and UnitOnTaxi("player") then return c .. "hide" end
 	if db.consBarGroup then c = c .. "[nogroup] hide; " end
 	if db.consBarShow == "COMBAT" then c = c .. "[nocombat] hide; "
 	elseif db.consBarShow == "NOCOMBAT" then c = c .. "[combat] hide; " end
@@ -435,6 +499,16 @@ rebuild = function()
 	end
 	scan()
 	readAuras()
+	wipe(glowFor)
+	glowing = false
+	local missing = not placeholder and ns.ConsMissing and ns.ConsMissing()
+	for _, r in ipairs(missing or {}) do
+		local k = not r.reagent and FROM_WATCHER[r.kind]
+		if k and not glowFor[k] then
+			glowFor[k] = r
+			glowing = true
+		end
+	end
 	local list = entries()
 	if placeholder and #list <= 1 then list = SAMPLES end
 	local n = #list
@@ -448,6 +522,16 @@ rebuild = function()
 		place(b, i)
 		b:Show()
 		paint(b)
+		if r.glow then
+			local T = ns.T
+			local a = (T and T.accent) or { 0.27, 0.83, 0.78 }
+			b.glow:SetVertexColor(a[1], a[2], a[3])
+			b.glow:Show()
+			if not b.pulse:IsPlaying() then b.pulse:Play() end
+		elseif b.glow then
+			b.pulse:Stop()
+			b.glow:Hide()
+		end
 	end
 	for key, b in pairs(buttons) do
 		if not used[key] then
@@ -698,7 +782,8 @@ events:SetScript("OnEvent", function(_, event, unit)
 		if unit ~= "player" then return end
 		readAuras()
 		paintAll()
-		return
+		-- the glow follows your buffs (out of combat, while the warnings are on)
+		if not (ns.ConsActive and ns.ConsActive()) and not glowing then return end
 	elseif event == "BAG_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN" then
 		paintAll()
 		return
@@ -710,6 +795,9 @@ events:SetScript("OnEvent", function(_, event, unit)
 	end
 	queue()
 end)
+
+-- for Consumables.lua: ready check, instance, preview, settings
+ns.ConsBarQueue = queue
 
 function ns.ConsBarInit(saved, prefix)
 	db, PREFIX = saved, prefix

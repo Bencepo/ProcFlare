@@ -13,13 +13,12 @@
 - **Own sound packs.** Melee and caster, with volume and sound channel.
 - **Proc counter.** Optional: how often each proc fired in this fight and the last one.
 - **Rebuff.** Out of combat, one icon shows your missing class buffs on you and your group (Mark of the Wild, Thorns, Fortitude, Arcane Intellect ...). Each click or key press casts the next one on the next player, with the right rank for low-level players and the party version when enough are missing. Shamans choose their weapon imbue (automatic, last used or a fixed one). In battlegrounds, parties and raids; solo is optional.
-- **Consumables watcher.** In dungeons and raids (and after a ready check), a row of buttons for the flask, elixirs, food, drink and weapon oil or stone your role is missing, following WoW Forever's stacking rules. One click uses the item. Low class reagents, potions and explosives show in red. Items your character cannot use are never shown.
-- **Consumables bar.** One button per kind of consumable with the best item in your bags, its count, cooldown and buff time. Right-click a button to choose the item; your own slots for anything else. Place it in Edit Mode; direction, rows, size, colours, opacity and when it shows are up to you, with a key binding per kind and profiles you can share.
+- **Consumables bar.** One button per kind of consumable (food, water, buff food, flask, elixirs, potions, oils and stones, explosives, Hearthstone ...) with the best item in your bags, its count, cooldown and buff time. In dungeons and raids (and after a ready check) the buttons for what your role is missing glow, following WoW Forever's stacking rules; a buff about to run out gets a red edge, and low potions and explosives a red count. Right-click a button to choose the item; your own slots for anything else. Place it in Edit Mode; direction, rows, size, colours, opacity and when it shows are up to you, with a key binding per kind and profiles you can share.
 
 ## How to use
 
 - `/pfl` or the minimap button opens the window. Drag it anywhere, changes apply live.
-- Move mode (shift-click the button): drag the alerts, the rebuff icon and the consumables bar and watcher; right-click a proc to mute it.
+- Move mode (shift-click the button): drag the alerts, the rebuff icon and the consumables bar; right-click a proc to mute it.
 - Rebuff key: Key Bindings > ProcFlare, or a macro with `/click ProcFlareRebuff`. Shift-drag the rebuff icon to move it.
 
 ## Good to know
