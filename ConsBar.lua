@@ -231,7 +231,7 @@ local function onEnter(self)
 		GameTooltip:SetItemByID(r.id)
 	else
 		GameTooltip:AddLine(KIND_NAME[r.kind])
-		GameTooltip:AddLine("An empty slot of your own.", 0.8, 0.8, 0.8, true)
+		GameTooltip:AddLine(r.glow and "None in your bags." or "An empty slot of your own.", 0.8, 0.8, 0.8, true)
 	end
 	if r.glow then
 		GameTooltip:AddLine(" ")
@@ -320,6 +320,7 @@ end
 local function paint(b)
 	local r = b.entry
 	if not r or not r.id then
+		b.icon:SetDesaturated(r and r.glow and true or false) -- a missing kind with none in your bags
 		b.count:SetText("")
 		b.timer:SetText("")
 		b.cd:Clear()
@@ -412,6 +413,9 @@ end
 
 local SAMPLES = { { key = "FLASK", kind = "FLASK", id = 13510 }, { key = "ELIXIR", kind = "ELIXIR", id = 13452 },
 	{ key = "BUFFFOOD", kind = "BUFFFOOD", id = 13928 } }
+-- a missing kind with none in your bags: its button shows the icon of a sample item, greyed out
+local EMPTY_ICON = {}
+for _, r in ipairs(SAMPLES) do EMPTY_ICON[r.kind] = r.id end
 
 -- Button i: along the direction, a new row (or column) after "per row" buttons.
 local CORNER = { RIGHT = "TOPLEFT", LEFT = "TOPRIGHT", DOWN = "TOPLEFT", UP = "BOTTOMLEFT" }
@@ -518,7 +522,8 @@ rebuild = function()
 		used[r.key] = true
 		b.entry = r
 		setAction(b, not placeholder and r or nil)
-		b.icon:SetTexture(r.id and C.itemIcon(r.id) or "Interface\\PaperDollInfoFrame\\UI-Backpack-EmptySlot")
+		local icon = r.id or (r.glow and EMPTY_ICON[r.kind])
+		b.icon:SetTexture(icon and C.itemIcon(icon) or "Interface\\PaperDollInfoFrame\\UI-Backpack-EmptySlot")
 		place(b, i)
 		b:Show()
 		paint(b)
@@ -714,7 +719,57 @@ local function cornerPos(point)
 	return { x * s, y * s, 2 }
 end
 
+-- Blizzard's action bar frames are a little larger than their buttons, so a snap to a bar's edge
+-- leaves our buttons a few pixels off theirs (Ben's test of #42). After the snap (UI:Snap, Edit Mode or
+-- move mode), an edge of the bar within a few pixels of a shown action button's edge moves onto it.
+-- Only with Edit Mode's Snap on; the toolkit's snapping is left as it is.
+local ACTION_BUTTONS = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton", "MultiBarRightButton",
+	"MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button" }
+local BUTTON_SNAP = 6 -- screen pixels
+local function snapToButtons()
+	---@diagnostic disable-next-line: undefined-field
+	local m = _G.EditModeManagerFrame
+	local ok, on = false, false
+	if m and m.IsSnapEnabled then ok, on = pcall(m.IsSnapEnabled, m) end
+	if not (ok and on) then return end
+	local l, r, b, t = bar:GetLeft(), bar:GetRight(), bar:GetBottom(), bar:GetTop()
+	if not (l and r and b and t) then return end
+	local scale = bar:GetEffectiveScale()
+	local range = BUTTON_SNAP * UIParent:GetEffectiveScale() / scale
+	local dx, dy
+	local function nearest(best, d)
+		if math.abs(d) <= range and (not best or math.abs(d) < math.abs(best)) then return d end
+		return best
+	end
+	for _, prefix in ipairs(ACTION_BUTTONS) do
+		for i = 1, 12 do
+			local o = _G[prefix .. i]
+			if o and o.IsVisible and o:IsVisible() then
+				local ol, or_, ob, ot = o:GetLeft(), o:GetRight(), o:GetBottom(), o:GetTop()
+				if ol and or_ and ob and ot then
+					local k = o:GetEffectiveScale() / scale
+					ol, or_, ob, ot = ol * k, or_ * k, ob * k, ot * k
+					-- beside the buttons: top and bottom edges line up, or ours against their side
+					if ob - range <= t and b <= ot + range then
+						dy = nearest(nearest(dy, ot - t), ob - b)
+						dx = nearest(nearest(dx, ol - r), or_ - l)
+					end
+					-- above or below them: left and right edges line up, or ours against their top or bottom
+					if ol - range <= r and l <= or_ + range then
+						dx = nearest(nearest(dx, ol - l), or_ - r)
+						dy = nearest(nearest(dy, ob - t), ot - b)
+					end
+				end
+			end
+		end
+	end
+	if not (dx or dy) then return end
+	bar:ClearAllPoints()
+	bar:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l + (dx or 0), t + (dy or 0))
+end
+
 local function savePlace()
+	if not InCombatLockdown() then snapToButtons() end
 	db.consBarPos = cornerPos(CORNER[db.consBarDir] or "TOPLEFT") or db.consBarPos
 	applyLayout()
 end
