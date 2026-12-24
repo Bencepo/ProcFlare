@@ -437,7 +437,8 @@ row.title:SetText("Consumables")
 
 local buttons = {}
 local readyUntil, previewUntil = 0, 0
-local placeholder = false -- Edit Mode: sample icons to drag
+local placeholder = false -- sample icons to drag: in Edit Mode (editing) or ProcFlare's move mode (moving)
+local editing, moving = false, false
 local redraw
 
 local function onEnter(self)
@@ -491,7 +492,52 @@ local function applyLayout()
 	row:SetScale(s)
 	row:ClearAllPoints()
 	local p = db.consPos
-	if p then row:SetPoint("CENTER", UIParent, "CENTER", p[1] / s, p[2] / s) else row:SetPoint("CENTER", UIParent, "CENTER", 0, -240) end
+	if p and p[3] == 2 then
+		row:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p[1] / s, p[2] / s)
+	elseif p then
+		row:SetPoint("CENTER", UIParent, "CENTER", p[1] / s, p[2] / s) -- saved before #27's move fix: the centre
+	else
+		row:SetPoint("CENTER", UIParent, "CENTER", 0, -240)
+	end
+end
+
+-- consPos = { x, y, 2 }: the row's top left in UIParent units from its bottom left, so a row that gains
+-- or loses buttons keeps its left edge where it was placed.
+local function savePlace()
+	local l, t = row:GetLeft(), row:GetTop()
+	if l and t then
+		local s = row:GetScale()
+		db.consPos = { l * s, t * s, 2 }
+	end
+	applyLayout()
+end
+
+-- ProcFlare's move mode: a handle over the row to drag it (snaps like in Edit Mode, UI:Snap). Not
+-- while Edit Mode shows its own mover.
+local handle = CreateFrame("Frame", nil, row)
+handle:SetPoint("TOPLEFT", -4, 18)
+handle:SetPoint("BOTTOMRIGHT", 4, -4)
+handle:SetFrameLevel(row:GetFrameLevel() + 30)
+handle:EnableMouse(true)
+handle:RegisterForDrag("LeftButton")
+handle.bg = handle:CreateTexture(nil, "BACKGROUND")
+handle.bg:SetAllPoints()
+handle.bg:SetColorTexture(0.1, 0.4, 0.8, 0.35)
+handle:Hide()
+handle:SetScript("OnDragStart", function()
+	if not InCombatLockdown() then row:StartMoving() end
+end)
+handle:SetScript("OnDragStop", function()
+	row:StopMovingOrSizing()
+	if InCombatLockdown() then return end
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if UI and UI.Snap then UI:Snap(row) end
+	savePlace()
+end)
+
+local function setPlaceholder()
+	placeholder = editing or moving
+	handle:SetShown(moving and not editing)
 end
 
 local function skin(b)
@@ -650,20 +696,16 @@ function ns.ConsInit(saved, prefix)
 		UI:EditMode(row, { addon = "ProcFlare", label = "ProcFlare consumables", theme = ns.T, pad = { 4, 18, 4, 4 },
 			onEnter = function()
 				if not db.consumables then return false end
-				placeholder = true
+				editing = true
+				setPlaceholder()
 				redraw()
 			end,
 			onExit = function()
-				placeholder = false
+				editing = false
+				setPlaceholder()
 				redraw()
 			end,
-			onMoved = function(self)
-				local x, y = self:GetCenter()
-				local ux, uy = UIParent:GetCenter()
-				local s = self:GetScale()
-				db.consPos = { x * s - ux, y * s - uy }
-				applyLayout()
-			end,
+			onMoved = savePlace,
 			sliders = { { "Size", 50, 200, 10, function() return db.consScale end,
 				function(v)
 					db.consScale = v
@@ -672,6 +714,14 @@ function ns.ConsInit(saved, prefix)
 				end, function(v) return v .. " %" end, "Size of the consumables row in percent." } } })
 	end
 	if ns.ConsBarInit then ns.ConsBarInit(db, PREFIX) end
+end
+
+-- ProcFlare's move mode on or off (setMoving): sample icons and a handle to drag, while the watcher is
+-- on. Out of combat only (secure buttons); the end of combat redraws.
+function ns.ConsMove(on)
+	moving = (on and db and db.consumables) and true or false
+	setPlaceholder()
+	queue()
 end
 
 -- Shows the row for 30 seconds outside an instance too.

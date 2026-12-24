@@ -202,7 +202,8 @@ bar.bg:SetColorTexture(BG[1], BG[2], BG[3], 0.75)
 bar.bg:Hide()
 
 local buttons = {} -- key (kind, TRINKET13, CUSTOM2 ...) -> button
-local placeholder = false
+local placeholder = false -- sample icons to place: in Edit Mode (editing) or ProcFlare's move mode (moving)
+local editing, moving = false, false
 local dirty = false -- changed in combat: rebuilt when it ends
 local rebuild, openPicker, closePicker
 
@@ -627,7 +628,61 @@ local function applyLayout()
 	bar:SetScale(s)
 	bar:ClearAllPoints()
 	local p = db.consBarPos
-	if p then bar:SetPoint("CENTER", UIParent, "CENTER", p[1] / s, p[2] / s) else bar:SetPoint("CENTER", UIParent, "CENTER", 0, -190) end
+	if p and p[3] == 2 then
+		bar:SetPoint(CORNER[db.consBarDir] or "TOPLEFT", UIParent, "BOTTOMLEFT", p[1] / s, p[2] / s)
+	elseif p then
+		bar:SetPoint("CENTER", UIParent, "CENTER", p[1] / s, p[2] / s) -- saved before #27's move fix: the centre
+	else
+		bar:SetPoint("CENTER", UIParent, "CENTER", 0, -190)
+	end
+end
+
+-- consBarPos = { x, y, 2 }: the corner the buttons start from (CORNER, by direction) at x, y in UIParent
+-- units from its bottom left. A bar that gains or loses buttons keeps that corner where it was snapped
+-- (a centre anchor moved both edges). nil when the bar has no place on the screen yet.
+local function cornerPos(point)
+	local l, r, b, t = bar:GetLeft(), bar:GetRight(), bar:GetBottom(), bar:GetTop()
+	if not (l and r and b and t) then return nil end
+	local s = bar:GetScale()
+	local x = point:find("RIGHT") and r or l
+	local y = point:find("BOTTOM") and b or t
+	return { x * s, y * s, 2 }
+end
+
+local function savePlace()
+	db.consBarPos = cornerPos(CORNER[db.consBarDir] or "TOPLEFT") or db.consBarPos
+	applyLayout()
+end
+
+-- ProcFlare's move mode: a handle over the bar to drag it (snaps like in Edit Mode, UI:Snap). Not
+-- while Edit Mode shows its own mover, which takes the drag then.
+local handle = CreateFrame("Frame", nil, bar)
+handle:SetPoint("TOPLEFT", -4, 18)
+handle:SetPoint("BOTTOMRIGHT", 4, -4)
+handle:SetFrameLevel(bar:GetFrameLevel() + 30)
+handle:EnableMouse(true)
+handle:RegisterForDrag("LeftButton")
+handle.bg = handle:CreateTexture(nil, "BACKGROUND")
+handle.bg:SetAllPoints()
+handle.bg:SetColorTexture(0.1, 0.4, 0.8, 0.35)
+handle.text = handle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+handle.text:SetPoint("TOPLEFT", 4, -3)
+handle.text:SetText("Consumables bar: drag to move")
+handle:Hide()
+handle:SetScript("OnDragStart", function()
+	if not InCombatLockdown() then bar:StartMoving() end
+end)
+handle:SetScript("OnDragStop", function()
+	bar:StopMovingOrSizing()
+	if InCombatLockdown() then return end
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if UI and UI.Snap then UI:Snap(bar) end
+	savePlace()
+end)
+
+local function setPlaceholder()
+	placeholder = editing or moving
+	handle:SetShown(moving and not editing)
 end
 
 local queued = false
@@ -703,20 +758,16 @@ function ns.ConsBarInit(saved, prefix)
 			onEnter = function()
 				if not db.consBar then return false end
 				closePicker()
-				placeholder = true
+				editing = true
+				setPlaceholder()
 				rebuild()
 			end,
 			onExit = function()
-				placeholder = false
+				editing = false
+				setPlaceholder()
 				rebuild()
 			end,
-			onMoved = function(self)
-				local x, y = self:GetCenter()
-				local ux, uy = UIParent:GetCenter()
-				local s = self:GetScale()
-				db.consBarPos = { x * s - ux, y * s - uy }
-				applyLayout()
-			end,
+			onMoved = savePlace,
 			sliders = { { "Size", 50, 200, 10, function() return db.consBarScale end,
 				function(v)
 					db.consBarScale = v
@@ -751,6 +802,19 @@ function ns.ConsBarDefaults()
 	end
 end
 
+-- ProcFlare's move mode on or off (setMoving): sample buttons and a handle to drag, while the bar is
+-- on. Out of combat only (secure buttons); the end of combat rebuilds.
+function ns.ConsBarMove(on)
+	moving = (on and db and db.consBar) and true or false
+	setPlaceholder()
+	if InCombatLockdown() then
+		dirty = true
+		return
+	end
+	if moving then closePicker() end
+	rebuild()
+end
+
 function ns.ConsBarRefresh()
 	shownBy = nil
 	applyLayout()
@@ -779,7 +843,15 @@ function ns.ConsBarOptions(win, L, R)
 	sec:Slider(R, -12, "Bar size", 50, 200, 10, function() return db.consBarScale end, set("consBarScale", true),
 		"Size of the whole bar in percent.", 170, pct)
 	sec:Dropdown(L, -48, "Direction", 170, { { "RIGHT", "Left to right" }, { "LEFT", "Right to left" },
-		{ "DOWN", "Top to bottom" }, { "UP", "Bottom to top" } }, function() return db.consBarDir end, set("consBarDir"),
+		{ "DOWN", "Top to bottom" }, { "UP", "Bottom to top" } }, function() return db.consBarDir end,
+		function(v)
+			-- the corner the buttons now start from stays where it is on the screen
+			local c = bar:IsShown() and cornerPos(CORNER[v] or "TOPLEFT")
+			db.consBarDir = v
+			if c then db.consBarPos = c end
+			applyLayout()
+			rebuild()
+		end,
 		"The way the buttons run. After \"Per row\" buttons a new row (or column) starts.")
 	sec:Slider(R, -56, "Per row", 1, 24, 1, function() return db.consBarPerRow end, set("consBarPerRow"),
 		"Buttons in a row (in a column when they run up or down) before the next one starts.", 170)

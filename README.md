@@ -19,7 +19,7 @@
 ## How to use
 
 - `/pfl` or the minimap button opens the window. Drag it anywhere, changes apply live.
-- Move mode (shift-click the button): drag the alerts, right-click a proc to mute it.
+- Move mode (shift-click the button): drag the alerts, the rebuff icon and the consumables bar and watcher; right-click a proc to mute it.
 - Rebuff key: Key Bindings > ProcFlare, or a macro with `/click ProcFlareRebuff`. Shift-drag the rebuff icon to move it.
 
 ## Good to know

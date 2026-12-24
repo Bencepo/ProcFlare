@@ -1308,6 +1308,9 @@ local function setMoving(on)
 		drawProcs()
 	end
 	if ns.RebuffMove then ns.RebuffMove(on) end
+	-- the consumables watcher and bar move along (Consumables.lua, ConsBar.lua)
+	if ns.ConsMove then ns.ConsMove(on) end
+	if ns.ConsBarMove then ns.ConsBarMove(on) end
 	-- the "Move icons" tile follows /pfl move, the minimap button and Done (ns.win: set by buildWindow)
 	if ns.win then ns.win:Refresh() end
 end
