@@ -11,6 +11,7 @@ ns.WhatsNew = {
 	{ 1, "What's new: after an update, once per version, a window lists the changes of that version. Switch \"Show after an update\" in it; the round sparkle button in the settings header opens it any time." },
 	{ 1, "Share settings: Export gives your settings as one line of text, Import takes such a line and shows each change (\"setting: now -> new\") before anything is applied. Window positions, histories and records are not part of it." },
 	{ 1, "Shared toolkit updated to BencepoUI 33." },
+	{ 1, "Consumables bar: conjured food is on the Food button and conjured water on the Water button; the separate \"Conjured food and water\" button is gone." },
 	{ 1, "Consumables bar: dropped next to action buttons (Snap on), it takes their button size and spacing, so the icons line up exactly." },
 	{ 1, "Consumables bar: the empty \"add your own slot\" button shows only while placing the bar (move mode, Edit Mode), so the bar ends at its last item." },
 	{ 1, "Ready check alert for consumables (#27, Ben's 6a): on a ready check, one large line in the middle of the screen names what your role is missing (flask, elixirs, Well Fed food, weapon oil or stone ...), with a sound you pick. Nothing missing: no alert. Off by default: Consumables warnings, \"Alert on a ready check\", with a Test alert button." },
@@ -70,4 +71,4 @@ ns.WhatsNew = {
 	{ 1, "Fix: Rebuff can no longer run into a Lua error when the game hides whether a blessing on a player is yours; it then counts as yours, as when the caster is hidden." },
 	{ 1, "Fix: switching on \"Procs on the target\" or \"Other procs\" no longer alerts at once for your debuffs already on the target." },
 }
-ns.WhatsNewSum = "3efc7309"
+ns.WhatsNewSum = "88cfa874"
