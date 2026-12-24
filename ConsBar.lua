@@ -67,7 +67,7 @@ local BG = { 0.055, 0.063, 0.141 }
 
 -- The kinds, in bar order: key, name, icon when there is nothing to show (samples in Edit Mode).
 local KINDS = {
-	{ "FOOD", "Food" }, { "DRINK", "Water" }, { "BUFFFOOD", "Buff food" }, { "CONJURED", "Conjured food and water" },
+	{ "FOOD", "Food" }, { "DRINK", "Water" }, { "BUFFFOOD", "Buff food" },
 	{ "HEALING", "Healing potion" }, { "HEALTHSTONE", "Healthstone" }, { "MANA", "Mana potion" },
 	{ "RUNE", "Rune" }, { "POTION", "Other potion" }, { "PROTECTION", "Protection potion" },
 	{ "FLASK", "Flask" }, { "ELIXIR", "Elixir" }, { "JUJU", "Juju" }, { "SCROLL", "Scroll" },
@@ -121,7 +121,7 @@ local function kindOf(id, e, classId, subId, name)
 	if t:find("absorbs %d+ to %d+") then return "PROTECTION" end
 	if name:find("^Juju") then return "JUJU" end
 	if (classId == 0 and subId == 7) or t:find("heals %d+ damage over") then return "BANDAGE" end
-	if name:find("^Conjured") and t:find(" over ", 1, true) then return "CONJURED" end
+	-- conjured food goes with Food, conjured water with Water (Ben, Dec 2026): no kind of its own
 	local w = FROM_WATCHER[C.kindOf(id, e) or ""]
 	if w then return w end
 	if t:find("restores %d+ health over") or t:find("restores %d+ health and %d+ mana over") then return "FOOD" end

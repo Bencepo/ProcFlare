@@ -13,6 +13,7 @@ ProcFlare 2.0: a new look for the alerts and the settings window, Rebuff for eve
 - What's new: after an update, once per version, a window lists the changes of that version. Switch "Show after an update" in it; the round sparkle button in the settings header opens it any time.
 - Share settings: Export gives your settings as one line of text, Import takes such a line and shows each change ("setting: now -> new") before anything is applied. Window positions, histories and records are not part of it.
 - Shared toolkit updated to BencepoUI 33.
+- Consumables bar: conjured food is on the Food button and conjured water on the Water button; the separate "Conjured food and water" button is gone.
 - Consumables bar: dropped next to action buttons (Snap on), it takes their button size and spacing, so the icons line up exactly.
 - Consumables bar: the empty "add your own slot" button shows only while placing the bar (move mode, Edit Mode), so the bar ends at its last item.
 - Ready check alert for consumables (#27, Ben's 6a): on a ready check, one large line in the middle of the screen names what your role is missing (flask, elixirs, Well Fed food, weapon oil or stone ...), with a sound you pick. Nothing missing: no alert. Off by default: Consumables warnings, "Alert on a ready check", with a Test alert button.
