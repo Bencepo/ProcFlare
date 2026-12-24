@@ -83,6 +83,12 @@ for _, k in ipairs(KINDS) do
 	DEFAULTS["consBarKind" .. k[1]] = true
 	ns.consKeys["consBarKind" .. k[1]] = true
 end
+-- potion rotation (ConsRotate.lua, Ben, Dec 24): consBarRotate<KEY>, on by default for the potion kinds
+local Rot = ns.ConsRot
+for _, k in ipairs(Rot.KINDS) do
+	DEFAULTS["consBarRotate" .. k[1]] = k[2]
+	ns.consKeys["consBarRotate" .. k[1]] = true
+end
 -- an item of each kind for the tiles' icon when there is none in your bags (item ids from memory of
 -- Classic; a missing one shows the question mark)
 local SAMPLE_ITEM = { FOOD = 8952, DRINK = 8766, BUFFFOOD = 13928, HEALING = 13446, HEALTHSTONE = 9421, MANA = 13444,
@@ -199,23 +205,87 @@ local function scan()
 			end
 		end
 	end
-	local sorter = better(C.want() or {})
-	for _, list in pairs(byKind) do tsort(list, sorter) end
+	local want = C.want() or {}
+	local sorter = better(want)
+	for kind, list in pairs(byKind) do
+		if Rot.CAN[kind] and db["consBarRotate" .. kind] then
+			-- the rotation's order: strongest first; its use spells are remembered, so a buff of one used up
+			-- still covers the weaker ones
+			db.consRotSpells = db.consRotSpells or {}
+			for _, it in ipairs(list) do
+				Rot.Prepare(it, C_Spell.GetSpellName and C_Spell.GetSpellName(it.spell))
+				db.consRotSpells[it.spell] = true
+			end
+			Rot.Sort(list, want)
+		else
+			tsort(list, sorter)
+		end
+	end
 end
 
 -- Your buffs, for the timers: use spell id -> expiration, aura name -> expiration.
 local bySpell, byName = {}, {}
+-- the rotation's state: auras (spell id -> name, readable buffs only), buffs (those of remembered
+-- consumable spells, prepared by ConsRotate.lua), states (item id -> "active" / "covered", for the
+-- picker), on (a shown button rotates: buff and cooldown changes rebuild)
+local rot = { auras = {}, buffs = {}, states = {}, on = false }
 local function readAuras()
 	wipe(bySpell)
 	wipe(byName)
+	wipe(rot.auras)
 	for i = 1, 40 do
 		local a = ns.AuraAt("player", i, "HELPFUL")
 		if a == nil then break end
 		if a and readable(a.spellId) and readable(a.name) and readable(a.expirationTime) and a.expirationTime > 0 then
 			bySpell[a.spellId] = a.expirationTime
 			byName[a.name] = a.expirationTime
+			rot.auras[a.spellId] = a.name
 		end
 	end
+end
+
+-- The rotation's buffs: every buff up whose spell is the use spell of a rotating item seen before.
+function rot.Buffs()
+	wipe(rot.buffs)
+	local known = db.consRotSpells or {}
+	for id, name in pairs(rot.auras) do
+		local e = known[id] and C.effectOf(id)
+		if e then
+			local b = Rot.Prepare({ id = id, effect = e }, name)
+			b.exp = bySpell[id]
+			rot.buffs[#rot.buffs + 1] = b
+		end
+	end
+end
+
+-- The expiration of an item's own buff (by its use spell, else the spell's name), nil when not up.
+function rot.ActiveOf(it)
+	if not it.spell then return nil end
+	return bySpell[it.spell] or byName[C_Spell.GetSpellName and C_Spell.GetSpellName(it.spell) or ""]
+end
+
+-- Is the buff of the item on a button up now? Also in combat: by spell id, which the game answers there
+-- (only whether it is up; nothing of the aura is read).
+function rot.UpNow(r)
+	if rot.ActiveOf(r) then return true end
+	if r.spell and C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
+		local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, r.spell)
+		if ok and a then return true end
+	end
+	return false
+end
+
+function rot.CdLeft(it)
+	local start, duration, enable = C_Container.GetItemCooldown(it.id)
+	if not (readable(start) and readable(duration) and readable(enable)) or enable == 0 or enable == false then return 0 end
+	return max(0, start + duration - GetTime())
+end
+
+-- The item a rotating kind shows (see ConsRotate.lua): the item, done (everything up), the expiration.
+function rot.Pick(kind)
+	local list = byKind[kind]
+	if not list or #list == 0 then return nil end
+	return Rot.Choose(list, { activeOf = rot.ActiveOf, buffs = rot.buffs, cdLeft = rot.CdLeft, states = rot.states })
 end
 
 ---------------------------------------------------------------- the bar
@@ -265,6 +335,14 @@ local function onEnter(self)
 	if r.glow then
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine("Missing: " .. C.missingText(r.glow), 1, 0.82, 0.3, true)
+	elseif r.id and r.rot then
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine("Rotation: " .. KIND_NAME[r.kind], 0.45, 0.83, 0.78)
+		GameTooltip:AddLine(r.rotDone and "All of them are up; this one runs out first."
+			or "The strongest not up yet; after its buff comes the next one.", 0.8, 0.8, 0.8, true)
+		if InCombatLockdown() then
+			GameTooltip:AddLine("In combat the rotation waits for the end of the fight.", 0.8, 0.8, 0.8, true)
+		end
 	elseif r.id then
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine((r.pinned and "Kept on the bar: " or "Best in your bags: ") .. KIND_NAME[r.kind], 0.45, 0.83, 0.78)
@@ -313,6 +391,13 @@ local function barButton(key)
 	b.glow:SetPoint("TOPLEFT", -14, 14)
 	b.glow:SetPoint("BOTTOMRIGHT", 14, -14)
 	b.glow:Hide()
+	-- the rotation's mark: the buff of the item shown is up (everything up, or in combat, when the
+	-- rotation waits for its end); a small check in the bottom left corner
+	b.mark = b:CreateTexture(nil, "OVERLAY", nil, 3)
+	b.mark:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+	b.mark:SetSize(14, 14)
+	b.mark:SetPoint("BOTTOMLEFT", 1, 1)
+	b.mark:Hide()
 	b.pulse = b.glow:CreateAnimationGroup()
 	b.pulse:SetLooping("BOUNCE")
 	local fade = b.pulse:CreateAnimation("Alpha")
@@ -348,6 +433,8 @@ end
 -- Count, cooldown and buff time: also in combat (no attributes).
 local function paint(b)
 	local r = b.entry
+	if b.mark then b.mark:SetShown(r and r.rot and not placeholder and (r.rotDone or rot.UpNow(r)) and true or false) end
+	b.icon:SetAlpha(r and r.rotDone and not placeholder and 0.5 or 1)
 	if not r or not r.id then
 		b.icon:SetDesaturated(r and r.glow and true or false) -- a missing kind with none in your bags
 		b.count:SetText("")
@@ -360,7 +447,7 @@ local function paint(b)
 	local known = readable(c)
 	b.count:SetText(known and c > 1 and tostring(c) or "")
 	b.count:SetTextColor(1, 1, 1)
-	b.icon:SetDesaturated(known and c == 0 or placeholder)
+	b.icon:SetDesaturated(known and c == 0 or placeholder or (r.rotDone and true or false))
 	-- potions and explosives running low: the count of all of that kind in red (5a)
 	local low, limit = LOW_KIND[r.kind], db.consCombatMin or 5
 	if low and limit > 0 and db["consKind" .. low] ~= false and not placeholder
@@ -391,6 +478,8 @@ local function paint(b)
 			for name in pairs(C.FED_NAMES) do exp = exp or byName[name] end
 		end
 	end
+	-- everything up: the time left of the buff that runs out first (its own, or the one covering it)
+	if not exp and r.rotDone then exp = r.rotExp end
 	b.timer:SetText(exp and remaining(exp) or "")
 	-- a buff that runs out soon: a red edge and the time left in red (3b: below consRedMin minutes)
 	local left = exp and exp - GetTime()
@@ -431,13 +520,21 @@ local function entries()
 			local pin = d.pins[kind] and items[d.pins[kind]]
 			if pin and pin.kind ~= kind then pin = nil end -- kept before the split of Food / Water / Buff food
 			local it = pin or (byKind[kind] and byKind[kind][1])
+			-- the rotation (pins win: a pinned item stops it for its button)
+			local rotating, done, exp
+			if not pin and Rot.CAN[kind] and db["consBarRotate" .. kind] and it then
+				it, done, exp = rot.Pick(kind)
+				rotating = it and true
+			end
 			local g = glowFor[kind]
 			if g then
 				-- what is missing wins over the item you keep on the button
 				local gi = items[g.id]
 				list[#list + 1] = { key = kind, kind = kind, id = g.id, spell = gi and gi.spell, glow = g }
 			elseif it then
-				list[#list + 1] = { key = kind, kind = kind, id = it.id, spell = it.spell, pinned = pin and true }
+				list[#list + 1] = { key = kind, kind = kind, id = it.id, spell = it.spell, pinned = pin and true,
+					rot = rotating, rotDone = done, rotExp = exp }
+				if rotating then rot.on = true end
 			end
 		end
 	end
@@ -543,6 +640,9 @@ rebuild = function()
 	end
 	scan()
 	readAuras()
+	rot.Buffs()
+	wipe(rot.states)
+	rot.on = false
 	wipe(glowFor)
 	glowing = false
 	local missing = not placeholder and ns.ConsMissing and ns.ConsMissing()
@@ -611,8 +711,11 @@ end
 -- Ben's design B (Dec 2026): a compact list. A header with the logo and the kind's name in Cinzel, a
 -- small "Auto best | Pinned" switch, one row per item (icon, name in its quality colour, effect and
 -- duration below it, count, pin) and a hint along the bottom. About 260 px wide, rows of 27 px, at
--- most PICK_ROWS rows shown (the mouse wheel scrolls the rest). Each row is a secure button: left-click
--- uses the item once (type1/item1, set only out of combat), right-click pins it to the bar. The
+-- most PICK_ROWS rows shown (the mouse wheel scrolls the rest). A click on a row (left or right, Ben,
+-- Dec 24: no more "use once") puts the item on the bar's button: it pins it, so the button uses it;
+-- "Auto best" undoes that. Rows are plain buttons; only the bar's button is secure, and its attributes
+-- change out of combat only. With the rotation on, the list is in the rotation's order and rows whose
+-- buff is up carry a small "active" tag ("covered": a stronger buff of the same group is up). The
 -- picker only opens out of combat and closes when combat starts (PLAYER_REGEN_DISABLED).
 local ROW_H, PICK_ROWS, PICK_W, PICK_MAXW = 27, 8, 260, 340
 local HEAD_H, SWITCH_H, FOOT_H = 26, 18, 18
@@ -689,7 +792,7 @@ picker.footLine:SetHeight(1)
 picker.hint = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 picker.hint:SetPoint("BOTTOM", 0, 4)
 picker.hint:SetWordWrap(false)
-picker.hint:SetText("Left · use once     Right · pin to the bar")
+picker.hint:SetText("Click · put on the bar")
 picker.empty = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 picker.empty:SetText("Nothing usable in your bags.")
 -- scroll position, a thin bar along the right edge of the rows
@@ -713,8 +816,9 @@ for i, label in ipairs({ "Auto best", "Pinned", "Remove slot" }) do
 	s:SetScript("OnClick", function() picker.Switch(i) end)
 	picker.seg[i] = s
 end
-picker.seg[1].tip = "The best item in your bags for your role, chosen by itself."
-picker.seg[2].tip = "Keep the item on the button now; right-click or the pin of a row keeps another one."
+picker.seg[1].tip = "The best item in your bags for your role, chosen by itself; with the rotation on, the "
+	.. "strongest one whose buff is not up yet."
+picker.seg[2].tip = "Keep the item on the button now; a click on a row puts another one there."
 picker.seg[3].tip = "Take this slot of your own off the bar."
 for _, s in ipairs(picker.seg) do
 	s:SetScript("OnEnter", function(self)
@@ -769,12 +873,12 @@ function picker.Switch(i)
 	picker.Fill()
 end
 
--- One row: a secure button the width of the picker.
+-- One row: a plain button the width of the picker (a click pins its item to the bar's button).
 function picker.Row(i)
 	if picks[i] then return picks[i] end
-	local b = CreateFrame("Button", "ProcFlareConsPick" .. i, picker, "SecureActionButtonTemplate")
+	local b = CreateFrame("Button", "ProcFlareConsPick" .. i, picker)
 	b:SetHeight(ROW_H)
-	b:RegisterForClicks("AnyUp", "AnyDown")
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	b.sel = solid(b)
 	b.sel:SetAllPoints()
 	b.hover = solid(b, "HIGHLIGHT")
@@ -808,6 +912,10 @@ function picker.Row(i)
 	b.count = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	b.count:SetJustifyH("RIGHT")
 	b.count:SetWordWrap(false)
+	-- the rotation's tag: "active" (its buff is up) or "covered", right of the name
+	b.tag = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.tag:SetPoint("LEFT", b.name, "RIGHT", 5, 0)
+	b.tag:SetWordWrap(false)
 	-- the pin: a head and a needle, accent and solid when this item is pinned, faint otherwise
 	b.pin = CreateFrame("Button", nil, b)
 	b.pin:SetSize(16, ROW_H)
@@ -838,14 +946,10 @@ function picker.Row(i)
 		GameTooltip:Show()
 	end)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	b:SetScript("PostClick", function(self, button, down)
-		if down or not self.entry or InCombatLockdown() then return end
-		if button == "RightButton" then
-			picker.Pin(self.entry, true)
-			return
-		end
-		closePicker()
-		C_Timer.After(0.3, rebuild)
+	-- left or right: the item goes on the bar's button (a pin; "Auto best" undoes it)
+	b:SetScript("OnClick", function(self)
+		if not self.entry or InCombatLockdown() then return end
+		picker.Pin(self.entry, true)
 	end)
 	picks[i] = b
 	return b
@@ -853,11 +957,7 @@ end
 
 closePicker = function()
 	if InCombatLockdown() then return end
-	for _, b in ipairs(picks) do
-		b.entry = nil
-		b:SetAttribute("type1", nil)
-		b:SetAttribute("type2", nil)
-	end
+	for _, b in ipairs(picks) do b.entry = nil end
 	picker.owner = nil
 	picker:Hide()
 end
@@ -907,6 +1007,12 @@ function picker.Fill()
 	local T, accent = picker.Theme()
 	local pinned = picker.PinOf(r)
 	local best = r.kind ~= "CUSTOM" and list[1]
+	-- the rotation's tags, also while an item is pinned (the states of the buffs read last)
+	local rotOn = Rot.CAN[r.kind] and db["consBarRotate" .. r.kind] and true or false
+	if rotOn then
+		wipe(rot.states)
+		rot.Pick(r.kind)
+	end
 	local nameFont = (GameFontHighlight:GetFont())
 	local smallFont = (GameFontHighlightSmall:GetFont())
 
@@ -918,8 +1024,6 @@ function picker.Fill()
 		if it then
 			b.entry = it
 			b.pinned = (it.id == pinned)
-			setAction(b, it, 1) -- left-click: use once
-			b:SetAttribute("type2", nil) -- right-click: PostClick pins
 			b.icon:SetTexture(C.itemIcon(it.id))
 			local q = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(it.id)
 			local qr, qg, qb
@@ -932,6 +1036,11 @@ function picker.Fill()
 			b.count:SetText(readable(c) and ("×" .. c) or "")
 			setColor(b.count, T.text)
 			b.count:SetFont(smallFont, 11, "")
+			-- the rotation: "active" / "covered"
+			local state = rotOn and rot.states[it.id]
+			b.tag:SetFont(smallFont, 9, "")
+			b.tag:SetText(state or "")
+			setColor(b.tag, state == "active" and accent or T.muted)
 			b.star:SetShown(it == best)
 			setColor(b.star, accent)
 			local cur = it.id == r.id
@@ -949,6 +1058,7 @@ function picker.Fill()
 			end
 			-- text room: icon (6 + 22 + 7), count, pin (5 + 16 + 4), 6 px to spare
 			local fixed = 6 + (ROW_H - 5) + 7 + (b.count:GetStringWidth() or 0) + 4 + 16 + 5 + 6
+				+ (state and ((b.tag:GetStringWidth() or 0) + 5) or 0)
 			b.name:SetFont(nameFont, 9, "")
 			b.eff:SetFont(smallFont, 8, "")
 			need = max(need, fixed + max(b.name:GetStringWidth() or 0, b.eff:GetStringWidth() or 0))
@@ -956,8 +1066,6 @@ function picker.Fill()
 			b:Show()
 		else
 			b.entry, b.pinned = nil, nil
-			b:SetAttribute("type1", nil)
-			b:SetAttribute("type2", nil)
 			b:Hide()
 		end
 	end
@@ -1292,11 +1400,12 @@ events:SetScript("OnEvent", function(_, event, unit)
 		if unit ~= "player" then return end
 		readAuras()
 		paintAll()
-		-- the glow follows your buffs (out of combat, while the warnings are on)
-		if not (ns.ConsActive and ns.ConsActive()) and not glowing then return end
+		-- the glow and the rotation follow your buffs (out of combat, while the warnings are on or a button rotates)
+		if not (ns.ConsActive and ns.ConsActive()) and not glowing and not rot.on then return end
 	elseif event == "BAG_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN" then
 		paintAll()
-		return
+		-- the rotation skips an item on cooldown while another is ready
+		if not (rot.on and event == "BAG_UPDATE_COOLDOWN") then return end
 	elseif event == "UNIT_INVENTORY_CHANGED" and unit ~= "player" then
 		return
 	elseif event == "PLAYER_CONTROL_LOST" then
@@ -1559,6 +1668,21 @@ end
 -- Settings: two sections of ProcFlare's window, the bar's layout and when it shows. The bar's main
 -- switch is above the tiles (ns.ConsBarGrid).
 function ns.ConsBarOptions(win, L, R)
+	-- the potion rotation (Ben, Dec 24): one switch per kind that can rotate
+	local rs = win:Section("consrotate", "Potion rotation", 116, "refresh")
+	for i, k in ipairs(Rot.KINDS) do
+		local kind, key = k[1], "consBarRotate" .. k[1]
+		rs:Check(i % 2 == 1 and L or R, -6 - floor((i - 1) / 2) * 24, "Rotate: " .. KIND_NAME[kind],
+			"The button shows the strongest " .. KIND_NAME[kind]:lower() .. " in your bags whose buff is not up yet, "
+			.. "then the next one. One already up, or covered by a stronger buff of the same kind (same stat, same "
+			.. "school), is skipped; with all of them up it shows the one that runs out first, dimmed. In combat it "
+			.. "waits for the end of the fight (a check marks a buff that is up). A pinned item stops it.",
+			function() return db[key] and true or false end, function(v)
+				db[key] = v
+				rebuild()
+			end)
+	end
+	rs:Text(L, -80, "Off: the button keeps the best item for your role, as before.", 470)
 	local sec = win:Section("consbar", "Bar layout", 266, "grid")
 	local function set(key, layout)
 		return function(v)
