@@ -2,7 +2,7 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved.
 --
 -- The consumables bar (#27, part 2): one secure button per kind of consumable (food, drink, potions,
--- flasks, elixirs, scrolls, bandages, weapon oils, explosives, quest items, trinkets, hearthstone and
+-- flasks, elixirs, scrolls, bandages, weapon oils, explosives, quest items, hearthstone and
 -- slots of your own), each with the best item in your bags, its count, its cooldown and the time left
 -- on its buff. Right-click a button for its picker: left-click there keeps an item on the button,
 -- right-click uses it once.
@@ -57,7 +57,7 @@ local KINDS = {
 	{ "RUNE", "Rune" }, { "POTION", "Other potion" }, { "PROTECTION", "Protection potion" },
 	{ "FLASK", "Flask" }, { "ELIXIR", "Elixir" }, { "JUJU", "Juju" }, { "SCROLL", "Scroll" },
 	{ "BANDAGE", "Bandage" }, { "WEAPON", "Weapon oil or stone" }, { "EXPLOSIVE", "Explosive" },
-	{ "QUEST", "Quest item" }, { "TRINKET", "Trinket" }, { "HEARTH", "Hearthstone" }, { "CUSTOM", "Your own slot" },
+	{ "QUEST", "Quest item" }, { "HEARTH", "Hearthstone" }, { "CUSTOM", "Your own slot" },
 }
 local KIND_NAME = {}
 for _, k in ipairs(KINDS) do KIND_NAME[k[1]] = k[2] end
@@ -67,10 +67,7 @@ for _, k in ipairs(KINDS) do KIND_NAME[k[1]] = k[2] end
 _G.BINDING_HEADER_PROCFLARECONS = "ProcFlare consumables"
 local function bindName(key) return "CLICK ProcFlareConsBar" .. key .. ":LeftButton" end
 for _, k in ipairs(KINDS) do
-	if k[1] == "TRINKET" then
-		_G["BINDING_NAME_" .. bindName("TRINKET13")] = "Upper trinket"
-		_G["BINDING_NAME_" .. bindName("TRINKET14")] = "Lower trinket"
-	elseif k[1] == "CUSTOM" then
+	if k[1] == "CUSTOM" then
 		for i = 1, 4 do _G["BINDING_NAME_" .. bindName("CUSTOM" .. i)] = "Your own slot " .. i end
 	else
 		_G["BINDING_NAME_" .. bindName(k[1])] = k[2]
@@ -201,8 +198,9 @@ bar.bg:SetPoint("BOTTOMRIGHT", 4, -4)
 bar.bg:SetColorTexture(BG[1], BG[2], BG[3], 0.75)
 bar.bg:Hide()
 
-local buttons = {} -- key (kind, TRINKET13, CUSTOM2 ...) -> button
-local placeholder = false
+local buttons = {} -- key (kind, CUSTOM2 ...) -> button
+local placeholder = false -- sample icons to place: in Edit Mode (editing) or ProcFlare's move mode (moving)
+local editing, moving = false, false
 local dirty = false -- changed in combat: rebuilt when it ends
 local rebuild, openPicker, closePicker
 
@@ -218,22 +216,18 @@ local function onEnter(self)
 	local r = self.entry
 	if not r then return end
 	GameTooltip:SetOwner(self, "ANCHOR_TOP")
-	if r.slot then
-		GameTooltip:SetInventoryItem("player", r.slot)
-	elseif r.id then
+	if r.id then
 		GameTooltip:SetItemByID(r.id)
 	else
 		GameTooltip:AddLine(KIND_NAME[r.kind])
 		GameTooltip:AddLine("An empty slot of your own.", 0.8, 0.8, 0.8, true)
 	end
-	if r.id and r.kind ~= "TRINKET" then
+	if r.id then
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine((r.pinned and "Kept on the bar: " or "Best in your bags: ") .. KIND_NAME[r.kind], 0.45, 0.83, 0.78)
 	end
-	if r.kind ~= "TRINKET" then
-		GameTooltip:AddLine(r.id and "Left-click: use. Right-click: choose the item." or "Right-click: choose an item.",
-			0.55, 0.59, 0.65, true)
-	end
+	GameTooltip:AddLine(r.id and "Left-click: use. Right-click: choose the item." or "Right-click: choose an item.",
+		0.55, 0.59, 0.65, true)
 	GameTooltip:Show()
 end
 
@@ -271,21 +265,19 @@ local function barButton(key)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	-- right-click: the picker (the secure part only knows type1)
 	b:SetScript("PostClick", function(self, button, down)
-		if down or button ~= "RightButton" or not self.entry or self.entry.kind == "TRINKET" then return end
+		if down or button ~= "RightButton" or not self.entry then return end
 		openPicker(self)
 	end)
 	buttons[key] = b
 	return b
 end
 
--- What a button uses: an item from the bags, a trinket slot, or a weapon oil on the main hand.
+-- What a button uses: an item from the bags, or a weapon oil on the main hand. Trinkets are not on
+-- the bar (Ben, #27): that is TrinketDock's job.
 local function setAction(b, r, button)
 	local n = button or 1
 	if not r or not r.id then
 		b:SetAttribute("type" .. n, nil)
-	elseif r.slot then
-		b:SetAttribute("type" .. n, "item")
-		b:SetAttribute("item" .. n, tostring(r.slot))
 	elseif r.kind == "WEAPON" then
 		b:SetAttribute("type" .. n, "macro")
 		b:SetAttribute("macrotext" .. n, "/use item:" .. r.id .. "\n/use 16")
@@ -304,17 +296,11 @@ local function paint(b)
 		b.cd:Clear()
 		return
 	end
-	local start, duration, enable
-	if r.slot then
-		start, duration, enable = GetInventoryItemCooldown("player", r.slot)
-		b.count:SetText("")
-	else
-		start, duration, enable = C_Container.GetItemCooldown(r.id)
-		local c = C.itemCount(r.id)
-		local known = readable(c)
-		b.count:SetText(known and c > 1 and tostring(c) or "")
-		b.icon:SetDesaturated(known and c == 0 or placeholder)
-	end
+	local start, duration, enable = C_Container.GetItemCooldown(r.id)
+	local c = C.itemCount(r.id)
+	local known = readable(c)
+	b.count:SetText(known and c > 1 and tostring(c) or "")
+	b.icon:SetDesaturated(known and c == 0 or placeholder)
 	if readable(start) and readable(duration) and readable(enable) and enable ~= 0 and enable ~= false
 		and duration > 1.5 then
 		b.cd:SetCooldown(start, duration)
@@ -340,20 +326,12 @@ local function paintAll()
 	end
 end
 
--- The buttons to show: one per kind with an item, the trinkets you can use, your own slots.
+-- The buttons to show: one per kind with an item, your own slots.
 local function entries()
 	local list, d = {}, charData()
 	for _, k in ipairs(KINDS) do
 		local kind = k[1]
-		if kind == "TRINKET" then
-			for _, slot in ipairs({ 13, 14 }) do
-				local id = GetInventoryItemID("player", slot)
-				local spell = readable(id) and select(2, C_Item.GetItemSpell(id))
-				if readable(spell) and spell then
-					list[#list + 1] = { key = "TRINKET" .. slot, kind = "TRINKET", id = id, slot = slot, spell = spell }
-				end
-			end
-		elseif kind == "CUSTOM" then
+		if kind == "CUSTOM" then
 			for i = 1, MAX_CUSTOM do
 				local id = d.custom[i]
 				if id then
@@ -627,7 +605,61 @@ local function applyLayout()
 	bar:SetScale(s)
 	bar:ClearAllPoints()
 	local p = db.consBarPos
-	if p then bar:SetPoint("CENTER", UIParent, "CENTER", p[1] / s, p[2] / s) else bar:SetPoint("CENTER", UIParent, "CENTER", 0, -190) end
+	if p and p[3] == 2 then
+		bar:SetPoint(CORNER[db.consBarDir] or "TOPLEFT", UIParent, "BOTTOMLEFT", p[1] / s, p[2] / s)
+	elseif p then
+		bar:SetPoint("CENTER", UIParent, "CENTER", p[1] / s, p[2] / s) -- saved before #27's move fix: the centre
+	else
+		bar:SetPoint("CENTER", UIParent, "CENTER", 0, -190)
+	end
+end
+
+-- consBarPos = { x, y, 2 }: the corner the buttons start from (CORNER, by direction) at x, y in UIParent
+-- units from its bottom left. A bar that gains or loses buttons keeps that corner where it was snapped
+-- (a centre anchor moved both edges). nil when the bar has no place on the screen yet.
+local function cornerPos(point)
+	local l, r, b, t = bar:GetLeft(), bar:GetRight(), bar:GetBottom(), bar:GetTop()
+	if not (l and r and b and t) then return nil end
+	local s = bar:GetScale()
+	local x = point:find("RIGHT") and r or l
+	local y = point:find("BOTTOM") and b or t
+	return { x * s, y * s, 2 }
+end
+
+local function savePlace()
+	db.consBarPos = cornerPos(CORNER[db.consBarDir] or "TOPLEFT") or db.consBarPos
+	applyLayout()
+end
+
+-- ProcFlare's move mode: a handle over the bar to drag it (snaps like in Edit Mode, UI:Snap). Not
+-- while Edit Mode shows its own mover, which takes the drag then.
+local handle = CreateFrame("Frame", nil, bar)
+handle:SetPoint("TOPLEFT", -4, 18)
+handle:SetPoint("BOTTOMRIGHT", 4, -4)
+handle:SetFrameLevel(bar:GetFrameLevel() + 30)
+handle:EnableMouse(true)
+handle:RegisterForDrag("LeftButton")
+handle.bg = handle:CreateTexture(nil, "BACKGROUND")
+handle.bg:SetAllPoints()
+handle.bg:SetColorTexture(0.1, 0.4, 0.8, 0.35)
+handle.text = handle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+handle.text:SetPoint("TOPLEFT", 4, -3)
+handle.text:SetText("Consumables bar: drag to move")
+handle:Hide()
+handle:SetScript("OnDragStart", function()
+	if not InCombatLockdown() then bar:StartMoving() end
+end)
+handle:SetScript("OnDragStop", function()
+	bar:StopMovingOrSizing()
+	if InCombatLockdown() then return end
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if UI and UI.Snap then UI:Snap(bar) end
+	savePlace()
+end)
+
+local function setPlaceholder()
+	placeholder = editing or moving
+	handle:SetShown(moving and not editing)
 end
 
 local queued = false
@@ -703,20 +735,16 @@ function ns.ConsBarInit(saved, prefix)
 			onEnter = function()
 				if not db.consBar then return false end
 				closePicker()
-				placeholder = true
+				editing = true
+				setPlaceholder()
 				rebuild()
 			end,
 			onExit = function()
-				placeholder = false
+				editing = false
+				setPlaceholder()
 				rebuild()
 			end,
-			onMoved = function(self)
-				local x, y = self:GetCenter()
-				local ux, uy = UIParent:GetCenter()
-				local s = self:GetScale()
-				db.consBarPos = { x * s - ux, y * s - uy }
-				applyLayout()
-			end,
+			onMoved = savePlace,
 			sliders = { { "Size", 50, 200, 10, function() return db.consBarScale end,
 				function(v)
 					db.consBarScale = v
@@ -751,6 +779,19 @@ function ns.ConsBarDefaults()
 	end
 end
 
+-- ProcFlare's move mode on or off (setMoving): sample buttons and a handle to drag, while the bar is
+-- on. Out of combat only (secure buttons); the end of combat rebuilds.
+function ns.ConsBarMove(on)
+	moving = (on and db and db.consBar) and true or false
+	setPlaceholder()
+	if InCombatLockdown() then
+		dirty = true
+		return
+	end
+	if moving then closePicker() end
+	rebuild()
+end
+
 function ns.ConsBarRefresh()
 	shownBy = nil
 	applyLayout()
@@ -779,7 +820,15 @@ function ns.ConsBarOptions(win, L, R)
 	sec:Slider(R, -12, "Bar size", 50, 200, 10, function() return db.consBarScale end, set("consBarScale", true),
 		"Size of the whole bar in percent.", 170, pct)
 	sec:Dropdown(L, -48, "Direction", 170, { { "RIGHT", "Left to right" }, { "LEFT", "Right to left" },
-		{ "DOWN", "Top to bottom" }, { "UP", "Bottom to top" } }, function() return db.consBarDir end, set("consBarDir"),
+		{ "DOWN", "Top to bottom" }, { "UP", "Bottom to top" } }, function() return db.consBarDir end,
+		function(v)
+			-- the corner the buttons now start from stays where it is on the screen
+			local c = bar:IsShown() and cornerPos(CORNER[v] or "TOPLEFT")
+			db.consBarDir = v
+			if c then db.consBarPos = c end
+			applyLayout()
+			rebuild()
+		end,
 		"The way the buttons run. After \"Per row\" buttons a new row (or column) starts.")
 	sec:Slider(R, -56, "Per row", 1, 24, 1, function() return db.consBarPerRow end, set("consBarPerRow"),
 		"Buttons in a row (in a column when they run up or down) before the next one starts.", 170)
