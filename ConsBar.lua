@@ -369,9 +369,19 @@ local function makeButton(parent, name)
 	b.cd:EnableMouse(false) -- the cooldown sweep lies over the whole button: never let it take the mouse
 	b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
 	b.count:SetPoint("BOTTOMRIGHT", -2, 2)
-	b.timer = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	b.timer:SetPoint("TOP", 0, -2)
-	b.timer:SetTextColor(0.45, 0.83, 0.78)
+	-- buff time left: bold, outlined white on a dark strip at the top, readable on any icon (Ben, Dec 2026)
+	b.timerBg = b:CreateTexture(nil, "OVERLAY", nil, 6)
+	b.timerBg:SetColorTexture(0, 0, 0, 0.55)
+	b.timerBg:SetPoint("TOPLEFT", 1, -1)
+	b.timerBg:SetPoint("TOPRIGHT", -1, -1)
+	b.timerBg:SetHeight(12)
+	b.timerBg:Hide()
+	b.timer = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall", 7)
+	b.timer:SetFont(STANDARD_TEXT_FONT, 11, "OUTLINE")
+	b.timer:SetShadowOffset(1, -1)
+	b.timer:SetShadowColor(0, 0, 0, 1)
+	b.timer:SetPoint("TOP", 0, -1)
+	b.timer:SetTextColor(1, 1, 1)
 	b.hotkey = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
 	b.hotkey:SetPoint("TOPLEFT", 2, -2)
 	local T = ns.T
@@ -439,6 +449,7 @@ local function paint(b)
 		b.icon:SetDesaturated(r and r.glow and true or false) -- a missing kind with none in your bags
 		b.count:SetText("")
 		b.timer:SetText("")
+		if b.timerBg then b.timerBg:Hide() end
 		b.cd:Clear()
 		return
 	end
@@ -481,12 +492,13 @@ local function paint(b)
 	-- everything up: the time left of the buff that runs out first (its own, or the one covering it)
 	if not exp and r.rotDone then exp = r.rotExp end
 	b.timer:SetText(exp and remaining(exp) or "")
+	if b.timerBg then b.timerBg:SetShown(exp and true or false) end
 	-- a buff that runs out soon: a red edge and the time left in red (3b: below consRedMin minutes)
 	local left = exp and exp - GetTime()
 	local red = db.consRedEdge and left and left > 0 and left < (db.consRedMin or 5) * 60 and not placeholder
 	local col = red and RED or ns.ConsBarBorderColor()
 	b.border:SetColorTexture(col[1], col[2], col[3], 1)
-	if red then b.timer:SetTextColor(RED[1], RED[2], RED[3]) else b.timer:SetTextColor(0.45, 0.83, 0.78) end
+	if red then b.timer:SetTextColor(RED[1], RED[2], RED[3]) else b.timer:SetTextColor(1, 1, 1) end
 end
 
 local function paintAll()
