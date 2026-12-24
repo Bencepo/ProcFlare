@@ -6,6 +6,7 @@ ProcFlare 2.0: a new look for the alerts and the settings window, Rebuff for eve
 
 ### New
 
+- Consumables bar: conjured food is on the Food button and conjured water on the Water button; the separate "Conjured food and water" button is gone.
 - Consumables bar: dropped next to action buttons (Snap on), it takes their button size and spacing, so the icons line up exactly.
 - Consumables bar: the empty "add your own slot" button shows only while placing the bar (move mode, Edit Mode), so the bar ends at its last item.
 - Ready check alert for consumables (#27, Ben's 6a): on a ready check, one large line in the middle of the screen names what your role is missing (flask, elixirs, Well Fed food, weapon oil or stone ...), with a sound you pick. Nothing missing: no alert. Off by default: Consumables warnings, "Alert on a ready check", with a Test alert button.
