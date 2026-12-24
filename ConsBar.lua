@@ -26,6 +26,16 @@ local issecret = ns.issecret
 local function readable(v) return not issecret(v) and v ~= nil end
 
 local SIZE, GAP = 36, 4
+
+-- v (in the units of a frame with effective scale eff) on the nearest physical screen pixel.
+local function toPixel(v, eff)
+	---@diagnostic disable-next-line: undefined-field
+	local pu = _G.PixelUtil
+	if pu and pu.GetNearestPixelSize then return pu.GetNearestPixelSize(v, eff) end
+	local _, h = GetPhysicalScreenSize()
+	local k = eff * ((h and h > 0) and h or 768) / 768 -- physical pixels per unit
+	return floor(v * k + 0.5) / k
+end
 local MAX_PICKS = 20
 local MAX_CUSTOM = 4
 
@@ -419,11 +429,18 @@ for _, r in ipairs(SAMPLES) do EMPTY_ICON[r.kind] = r.id end
 
 -- Button i: along the direction, a new row (or column) after "per row" buttons.
 local CORNER = { RIGHT = "TOPLEFT", LEFT = "TOPRIGHT", DOWN = "TOPLEFT", UP = "BOTTOMLEFT" }
+-- Button size and the step to the next one, both on whole screen pixels at the bar's scale, so every
+-- button edge falls on a pixel (Ben's test of #44).
+local function pixelSizes()
+	local eff = bar:GetEffectiveScale()
+	local size = toPixel(db.consBarButton or SIZE, eff)
+	return size, size + toPixel(db.consBarGap or GAP, eff)
+end
 local function place(b, i)
-	local size, gap = db.consBarButton or SIZE, db.consBarGap or GAP
+	local size, step = pixelSizes()
 	local per = max(1, db.consBarPerRow or 12)
 	local dir = CORNER[db.consBarDir] and db.consBarDir or "RIGHT"
-	local a, c = (i - 1) % per * (size + gap), floor((i - 1) / per) * (size + gap)
+	local a, c = (i - 1) % per * step, floor((i - 1) / per) * step
 	local x, y
 	if dir == "RIGHT" then x, y = a, -c
 	elseif dir == "LEFT" then x, y = -a, -c
@@ -546,11 +563,11 @@ rebuild = function()
 		end
 	end
 	-- rows and columns: along the direction up to "per row", then the next row
-	local size, gap = db.consBarButton or SIZE, db.consBarGap or GAP
+	local size, step = pixelSizes()
 	local per = max(1, db.consBarPerRow or 12)
 	local along, across = min(max(1, n), per), max(1, floor((n + per - 1) / per))
 	local vertical = db.consBarDir == "DOWN" or db.consBarDir == "UP"
-	local w, h = along * (size + gap) - gap, across * (size + gap) - gap
+	local w, h = (along - 1) * step + size, (across - 1) * step + size
 	if vertical then w, h = h, w end
 	bar:SetSize(w, h)
 	local bg = db.consBarBgColor or BG
@@ -720,18 +737,41 @@ local function cornerPos(point)
 end
 
 -- Blizzard's action bar frames are a little larger than their buttons, so a snap to a bar's edge
--- leaves our buttons a few pixels off theirs (Ben's test of #42). After the snap (UI:Snap, Edit Mode or
--- move mode), an edge of the bar within a few pixels of a shown action button's edge moves onto it.
--- Only with Edit Mode's Snap on; the toolkit's snapping is left as it is.
+-- leaves our buttons a few pixels off theirs (Ben's tests of #42 and #44). After the snap (UI:Snap,
+-- Edit Mode or move mode), an edge of the bar within the toolkit's snap range of a shown action
+-- button's edge moves exactly onto it: level with its top or bottom, or against its side with no gap.
+-- Only with Edit Mode's Snap on; the toolkit's snapping is left as it is. Without a button to snap to,
+-- the corner is rounded to whole screen pixels.
 local ACTION_BUTTONS = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton", "MultiBarRightButton",
-	"MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button" }
-local BUTTON_SNAP = 6 -- screen pixels
+	"MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button", "BT4Button", "DominosActionButton" }
+local BUTTON_SNAP = 12 -- screen pixels, as the toolkit's Edit Mode snap
+
+-- The shown action buttons: Blizzard's (also from the Edit Mode bars' own lists), Bartender, Dominos.
+local function eachActionButton(fn)
+	for _, prefix in ipairs(ACTION_BUTTONS) do
+		for i = 1, (prefix == "BT4Button" and 180) or (prefix == "DominosActionButton" and 168) or 12 do
+			local o = _G[prefix .. i]
+			if o and o.IsVisible and o:IsVisible() then fn(o) end
+		end
+	end
+	---@diagnostic disable-next-line: undefined-field
+	local m = _G.EditModeManagerFrame
+	if m and type(m.registeredSystemFrames) == "table" then
+		for _, sys in ipairs(m.registeredSystemFrames) do
+			if type(sys) == "table" and type(sys.actionButtons) == "table" then
+				for _, o in ipairs(sys.actionButtons) do
+					if type(o) == "table" and o.IsVisible and o:IsVisible() then fn(o) end
+				end
+			end
+		end
+	end
+end
+
 local function snapToButtons()
 	---@diagnostic disable-next-line: undefined-field
 	local m = _G.EditModeManagerFrame
 	local ok, on = false, false
 	if m and m.IsSnapEnabled then ok, on = pcall(m.IsSnapEnabled, m) end
-	if not (ok and on) then return end
 	local l, r, b, t = bar:GetLeft(), bar:GetRight(), bar:GetBottom(), bar:GetTop()
 	if not (l and r and b and t) then return end
 	local scale = bar:GetEffectiveScale()
@@ -741,31 +781,30 @@ local function snapToButtons()
 		if math.abs(d) <= range and (not best or math.abs(d) < math.abs(best)) then return d end
 		return best
 	end
-	for _, prefix in ipairs(ACTION_BUTTONS) do
-		for i = 1, 12 do
-			local o = _G[prefix .. i]
-			if o and o.IsVisible and o:IsVisible() then
-				local ol, or_, ob, ot = o:GetLeft(), o:GetRight(), o:GetBottom(), o:GetTop()
-				if ol and or_ and ob and ot then
-					local k = o:GetEffectiveScale() / scale
-					ol, or_, ob, ot = ol * k, or_ * k, ob * k, ot * k
-					-- beside the buttons: top and bottom edges line up, or ours against their side
-					if ob - range <= t and b <= ot + range then
-						dy = nearest(nearest(dy, ot - t), ob - b)
-						dx = nearest(nearest(dx, ol - r), or_ - l)
-					end
-					-- above or below them: left and right edges line up, or ours against their top or bottom
-					if ol - range <= r and l <= or_ + range then
-						dx = nearest(nearest(dx, ol - l), or_ - r)
-						dy = nearest(nearest(dy, ob - t), ot - b)
-					end
-				end
+	if ok and on then
+		eachActionButton(function(o)
+			local ol, or_, ob, ot = o:GetLeft(), o:GetRight(), o:GetBottom(), o:GetTop()
+			if not (ol and or_ and ob and ot) then return end
+			local k = o:GetEffectiveScale() / scale
+			ol, or_, ob, ot = ol * k, or_ * k, ob * k, ot * k
+			-- icon edges to icon edges (the 1 px border outside ours is left out, as their border art)
+			-- beside the buttons: top and bottom edges level, or ours against their side
+			if ob - range <= t and b <= ot + range then
+				dy = nearest(nearest(dy, ot - t), ob - b)
+				dx = nearest(nearest(dx, ol - r), or_ - l)
 			end
-		end
+			-- above or below them: left and right edges level, or ours against their top or bottom
+			if ol - range <= r and l <= or_ + range then
+				dx = nearest(nearest(dx, ol - l), or_ - r)
+				dy = nearest(nearest(dy, ob - t), ot - b)
+			end
+		end)
 	end
-	if not (dx or dy) then return end
+	-- an edge that lines up with a button keeps its exact place; the other one goes on a whole pixel
+	local x = dx and (l + dx) or toPixel(l, scale)
+	local y = dy and (t + dy) or toPixel(t, scale)
 	bar:ClearAllPoints()
-	bar:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l + (dx or 0), t + (dy or 0))
+	bar:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
 end
 
 local function savePlace()
@@ -776,9 +815,9 @@ end
 
 -- ProcFlare's move mode: a handle over the bar to drag it (snaps like in Edit Mode, UI:Snap). Not
 -- while Edit Mode shows its own mover, which takes the drag then.
+-- Exactly the buttons (Ben's test of #44), the label above it.
 local handle = CreateFrame("Frame", nil, bar)
-handle:SetPoint("TOPLEFT", -4, 18)
-handle:SetPoint("BOTTOMRIGHT", 4, -4)
+handle:SetAllPoints()
 handle:SetFrameLevel(bar:GetFrameLevel() + 30)
 handle:EnableMouse(true)
 handle:RegisterForDrag("LeftButton")
@@ -786,7 +825,7 @@ handle.bg = handle:CreateTexture(nil, "BACKGROUND")
 handle.bg:SetAllPoints()
 handle.bg:SetColorTexture(0.1, 0.4, 0.8, 0.35)
 handle.text = handle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-handle.text:SetPoint("TOPLEFT", 4, -3)
+handle.text:SetPoint("BOTTOMLEFT", handle, "TOPLEFT", 0, 3)
 handle.text:SetText("Consumables bar: drag to move")
 handle:Hide()
 handle:SetScript("OnDragStart", function()
@@ -878,7 +917,7 @@ function ns.ConsBarInit(saved, prefix)
 	end)
 	local UI = LibStub and LibStub("BencepoUI-1.0", true)
 	if UI and UI.EditMode then
-		UI:EditMode(bar, { addon = "ProcFlare", label = "ProcFlare consumables bar", theme = ns.T, pad = { 4, 4, 4, 4 },
+		UI:EditMode(bar, { addon = "ProcFlare", label = "ProcFlare consumables bar", theme = ns.T, pad = 0,
 			onEnter = function()
 				if not db.consBar then return false end
 				closePicker()
