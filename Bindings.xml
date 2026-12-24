@@ -35,10 +35,6 @@
 	</Binding>
 	<Binding name="CLICK ProcFlareConsBarQUEST:LeftButton" category="ADDONS">
 	</Binding>
-	<Binding name="CLICK ProcFlareConsBarTRINKET13:LeftButton" category="ADDONS">
-	</Binding>
-	<Binding name="CLICK ProcFlareConsBarTRINKET14:LeftButton" category="ADDONS">
-	</Binding>
 	<Binding name="CLICK ProcFlareConsBarHEARTH:LeftButton" category="ADDONS">
 	</Binding>
 	<Binding name="CLICK ProcFlareConsBarCUSTOM1:LeftButton" category="ADDONS">

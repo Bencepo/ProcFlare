@@ -2,7 +2,7 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved.
 --
 -- The consumables bar (#27, part 2): one secure button per kind of consumable (food, drink, potions,
--- flasks, elixirs, scrolls, bandages, weapon oils, explosives, quest items, trinkets, hearthstone and
+-- flasks, elixirs, scrolls, bandages, weapon oils, explosives, quest items, hearthstone and
 -- slots of your own), each with the best item in your bags, its count, its cooldown and the time left
 -- on its buff. Right-click a button for its picker: left-click there keeps an item on the button,
 -- right-click uses it once.
@@ -57,7 +57,7 @@ local KINDS = {
 	{ "RUNE", "Rune" }, { "POTION", "Other potion" }, { "PROTECTION", "Protection potion" },
 	{ "FLASK", "Flask" }, { "ELIXIR", "Elixir" }, { "JUJU", "Juju" }, { "SCROLL", "Scroll" },
 	{ "BANDAGE", "Bandage" }, { "WEAPON", "Weapon oil or stone" }, { "EXPLOSIVE", "Explosive" },
-	{ "QUEST", "Quest item" }, { "TRINKET", "Trinket" }, { "HEARTH", "Hearthstone" }, { "CUSTOM", "Your own slot" },
+	{ "QUEST", "Quest item" }, { "HEARTH", "Hearthstone" }, { "CUSTOM", "Your own slot" },
 }
 local KIND_NAME = {}
 for _, k in ipairs(KINDS) do KIND_NAME[k[1]] = k[2] end
@@ -67,10 +67,7 @@ for _, k in ipairs(KINDS) do KIND_NAME[k[1]] = k[2] end
 _G.BINDING_HEADER_PROCFLARECONS = "ProcFlare consumables"
 local function bindName(key) return "CLICK ProcFlareConsBar" .. key .. ":LeftButton" end
 for _, k in ipairs(KINDS) do
-	if k[1] == "TRINKET" then
-		_G["BINDING_NAME_" .. bindName("TRINKET13")] = "Upper trinket"
-		_G["BINDING_NAME_" .. bindName("TRINKET14")] = "Lower trinket"
-	elseif k[1] == "CUSTOM" then
+	if k[1] == "CUSTOM" then
 		for i = 1, 4 do _G["BINDING_NAME_" .. bindName("CUSTOM" .. i)] = "Your own slot " .. i end
 	else
 		_G["BINDING_NAME_" .. bindName(k[1])] = k[2]
@@ -201,7 +198,7 @@ bar.bg:SetPoint("BOTTOMRIGHT", 4, -4)
 bar.bg:SetColorTexture(BG[1], BG[2], BG[3], 0.75)
 bar.bg:Hide()
 
-local buttons = {} -- key (kind, TRINKET13, CUSTOM2 ...) -> button
+local buttons = {} -- key (kind, CUSTOM2 ...) -> button
 local placeholder = false -- sample icons to place: in Edit Mode (editing) or ProcFlare's move mode (moving)
 local editing, moving = false, false
 local dirty = false -- changed in combat: rebuilt when it ends
@@ -219,22 +216,18 @@ local function onEnter(self)
 	local r = self.entry
 	if not r then return end
 	GameTooltip:SetOwner(self, "ANCHOR_TOP")
-	if r.slot then
-		GameTooltip:SetInventoryItem("player", r.slot)
-	elseif r.id then
+	if r.id then
 		GameTooltip:SetItemByID(r.id)
 	else
 		GameTooltip:AddLine(KIND_NAME[r.kind])
 		GameTooltip:AddLine("An empty slot of your own.", 0.8, 0.8, 0.8, true)
 	end
-	if r.id and r.kind ~= "TRINKET" then
+	if r.id then
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine((r.pinned and "Kept on the bar: " or "Best in your bags: ") .. KIND_NAME[r.kind], 0.45, 0.83, 0.78)
 	end
-	if r.kind ~= "TRINKET" then
-		GameTooltip:AddLine(r.id and "Left-click: use. Right-click: choose the item." or "Right-click: choose an item.",
-			0.55, 0.59, 0.65, true)
-	end
+	GameTooltip:AddLine(r.id and "Left-click: use. Right-click: choose the item." or "Right-click: choose an item.",
+		0.55, 0.59, 0.65, true)
 	GameTooltip:Show()
 end
 
@@ -272,21 +265,19 @@ local function barButton(key)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	-- right-click: the picker (the secure part only knows type1)
 	b:SetScript("PostClick", function(self, button, down)
-		if down or button ~= "RightButton" or not self.entry or self.entry.kind == "TRINKET" then return end
+		if down or button ~= "RightButton" or not self.entry then return end
 		openPicker(self)
 	end)
 	buttons[key] = b
 	return b
 end
 
--- What a button uses: an item from the bags, a trinket slot, or a weapon oil on the main hand.
+-- What a button uses: an item from the bags, or a weapon oil on the main hand. Trinkets are not on
+-- the bar (Ben, #27): that is TrinketDock's job.
 local function setAction(b, r, button)
 	local n = button or 1
 	if not r or not r.id then
 		b:SetAttribute("type" .. n, nil)
-	elseif r.slot then
-		b:SetAttribute("type" .. n, "item")
-		b:SetAttribute("item" .. n, tostring(r.slot))
 	elseif r.kind == "WEAPON" then
 		b:SetAttribute("type" .. n, "macro")
 		b:SetAttribute("macrotext" .. n, "/use item:" .. r.id .. "\n/use 16")
@@ -305,17 +296,11 @@ local function paint(b)
 		b.cd:Clear()
 		return
 	end
-	local start, duration, enable
-	if r.slot then
-		start, duration, enable = GetInventoryItemCooldown("player", r.slot)
-		b.count:SetText("")
-	else
-		start, duration, enable = C_Container.GetItemCooldown(r.id)
-		local c = C.itemCount(r.id)
-		local known = readable(c)
-		b.count:SetText(known and c > 1 and tostring(c) or "")
-		b.icon:SetDesaturated(known and c == 0 or placeholder)
-	end
+	local start, duration, enable = C_Container.GetItemCooldown(r.id)
+	local c = C.itemCount(r.id)
+	local known = readable(c)
+	b.count:SetText(known and c > 1 and tostring(c) or "")
+	b.icon:SetDesaturated(known and c == 0 or placeholder)
 	if readable(start) and readable(duration) and readable(enable) and enable ~= 0 and enable ~= false
 		and duration > 1.5 then
 		b.cd:SetCooldown(start, duration)
@@ -341,20 +326,12 @@ local function paintAll()
 	end
 end
 
--- The buttons to show: one per kind with an item, the trinkets you can use, your own slots.
+-- The buttons to show: one per kind with an item, your own slots.
 local function entries()
 	local list, d = {}, charData()
 	for _, k in ipairs(KINDS) do
 		local kind = k[1]
-		if kind == "TRINKET" then
-			for _, slot in ipairs({ 13, 14 }) do
-				local id = GetInventoryItemID("player", slot)
-				local spell = readable(id) and select(2, C_Item.GetItemSpell(id))
-				if readable(spell) and spell then
-					list[#list + 1] = { key = "TRINKET" .. slot, kind = "TRINKET", id = id, slot = slot, spell = spell }
-				end
-			end
-		elseif kind == "CUSTOM" then
+		if kind == "CUSTOM" then
 			for i = 1, MAX_CUSTOM do
 				local id = d.custom[i]
 				if id then
