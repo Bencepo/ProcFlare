@@ -1533,7 +1533,14 @@ local function buildWindow()
 		subtitle = (RAW_VERSION and not RAW_VERSION:find("@")) and RAW_VERSION or nil,
 		theme = UI:ApplyStyle({ accent = ACCENT }, db.style, UI:Look(db)), accent = ACCENT, db = db, posKey = "optPos",
 		bugUrl = "https://github.com/Bencepo/ProcFlare/issues/new/choose",
+		tabs = true, site = "https://bencepo.github.io/procflare/",
 	})
+	-- tabs (BencepoUI 33), in this order; the sections below pick their tab with win:Tab(key)
+	for _, t in ipairs({ { "alerts", "Alerts", "bell" }, { "procs", "Procs", "list" }, { "rebuff", "Rebuff", "refresh" },
+		{ "cons", "Consumables", "bag" }, { "bar", "Bar", "grid" }, { "sounds", "Sounds", "sound" }, { "look", "Look", "palette" } }) do
+		win:Tab(t[1], t[2], t[3])
+	end
+	win:Tab("alerts")
 	local function opt(key, onChange)
 		return function() return db[key] end, function(v)
 			db[key] = v
@@ -1596,6 +1603,7 @@ local function buildWindow()
 	-- without a big proc: no Clearcasting sound; the proc sound moves up, the volume beside the channel,
 	-- and changes play the proc sound
 	local function testSound() return HAS_BIG and db.ccSound or db.procSound end
+	win:Tab("sounds")
 	sec = win:Section("sound", "Sound", HAS_BIG and 140 or 96, "sound")
 	sec:Dropdown(L, -6, "Sound pack", 220, packItems, function() return db.pack or 1 end, function(v)
 		local p = PACKS[v]
@@ -1649,6 +1657,7 @@ local function buildWindow()
 		ns.SetProcOpt(pick, key, value)
 		drawProcs()
 	end
+	win:Tab("procs")
 	sec = win:Section("perproc", "Per proc", 128, "list")
 	sec:Dropdown(L, -6, "Proc", 220, procItems, current, function(v) pick = v end,
 		"A proc you have had on this class (the Seen procs list). Its settings below are saved for this class.",
@@ -1683,6 +1692,7 @@ local function buildWindow()
 	end, "Back to the proc sound, 100 % and the small icon.")
 	back:SetPoint("TOPLEFT", L + 124, -96)
 
+	win:Tab("alerts")
 	sec = win:Section("counter", "Proc counter", 64, "chart")
 	sec:Check(L, -8, "Show proc counter", "Small window that counts each proc in this fight and in the last fight. Drag it to move it.",
 		opt("counter", function() drawCounter() end))
@@ -1692,10 +1702,13 @@ local function buildWindow()
 	reset:SetPoint("TOPLEFT", L, -34)
 
 	-- rebuff icon (Rebuff.lua)
+	win:Tab("rebuff")
 	if ns.RebuffOptions then ns.RebuffOptions(win, L, R) end
 	-- consumables warnings and bar (Consumables.lua, ConsBar.lua)
+	win:Tab("cons")
 	if ns.ConsOptions then ns.ConsOptions(win, L, R) end
 
+	win:Tab("look")
 	sec = win:Section("style", "Appearance", 56, "palette")
 	sec:Dropdown(L, -6, "Style", 200, UI:StyleChoices(true), function() return db.style or "logo" end, function(v)
 		if v == (db.style or "logo") then return end
@@ -1704,6 +1717,12 @@ local function buildWindow()
 	end, "Colours of ProcFlare's windows, alerts and counter. Blizzard keeps the game's look for the alerts. Applies after reloading the interface.")
 	sec:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
 	sec:WindowLook(UI:Look(db))
+	-- the import offer on new characters (BencepoUI 33); Export and Import sit in the footer
+	sec = win:Section("sharing", "New characters", 32, "users")
+	sec:OfferCheck(L, -8)
+	win:Footer({ actions = { { "Move icons", function() setMoving(not moving) end,
+		"Drag the icons where you want them.", "move" }, { "Preview", preview, "Shows the alerts for 6 seconds.", "play", primary = true } } })
+	win:SelectTab((db.uiTab) or "alerts")
 end
 
 local function ensureWindow()
@@ -1770,6 +1789,7 @@ SLASH_PROCFLARE3 = "/pf"
 SlashCmdList.PROCFLARE = function(msg)
 	if not db then return end
 	msg = strtrim(msg or ""):lower()
+	if ns.Trail then ns.Trail("/pfl " .. msg) end
 	if msg == "test" then preview()
 	elseif msg == "debug" then
 		db.debug = not db.debug
@@ -1853,6 +1873,9 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 		db.muted = db.muted or {}
 		db.seen = db.seen or {}
 		db.procLog = db.procLog or {}
+		-- errors, What's new, settings strings and the import offer (Share.lua, BencepoUI 33): before
+		-- Rebuff and the consumables make this character's own entries
+		if ns.ShareInit then pcall(ns.ShareInit, db) end
 		layout()
 		pcall(ns.SkinAlerts)
 		drawCounter()

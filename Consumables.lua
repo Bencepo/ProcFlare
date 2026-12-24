@@ -702,6 +702,8 @@ function ns.ConsOptions(win, L, R)
 		local key = "consKind" .. k[1]
 		kinds:Check(i <= rows and L or R, -8 - ((i - 1) % rows) * 28, k[2], nil, function() return db[key] end, set(key))
 	end
+	-- the bar and the profiles have a tab of their own in the settings (BencepoUI 33)
+	if win.Tab then win:Tab("bar") end
 	if ns.ConsBarOptions then ns.ConsBarOptions(win, L, R) end
 	if ns.ConsProfileOptions then ns.ConsProfileOptions(win, L, R) end
 end
