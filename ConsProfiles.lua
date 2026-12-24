@@ -23,6 +23,7 @@ local ENUMS = {
 	consRole = { auto = true, TANK = true, HEALER = true, MELEE = true, CASTER = true },
 	consBarDir = { RIGHT = true, LEFT = true, DOWN = true, UP = true },
 	consBarShow = { ALWAYS = true, COMBAT = true, NOCOMBAT = true },
+	consBarPicker = { AUTO = true, ABOVE = true, BELOW = true, RIGHT = true, LEFT = true },
 }
 local PREFIX_EXPORT = "PFC1;"
 local db, PREFIX

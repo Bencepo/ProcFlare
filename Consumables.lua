@@ -240,6 +240,51 @@ end
 ns.Cons = { effectOf = effectOf, kindOf = kindOf, usable = usable, itemName = itemName, itemIcon = itemIcon,
 	itemCount = itemCount, FED_NAMES = FED_NAMES, BLUNT = BLUNT, want = function() return ROLE_STATS[role()] end }
 
+-- One short line for what an item does, for the bar's picker (design B): "+20 Str · 15 min",
+-- "+12 Sta/Spi · 15 min", "1050-1750 health", "2148 health · 30 sec". Read from effectOf's result
+-- (stat words and the duration of the spell description); nil when the text says nothing it knows.
+do
+	local SHORT = { AGI = "Agi", STR = "Str", STA = "Sta", INT = "Int", SPI = "Spi", AP = "AP", ARMOR = "Armor",
+		DEF = "Def", MP5 = "MP5", HP5 = "HP5", HP = "Health", HIT = "Hit", WDMG = "Dmg", CRIT = "Crit",
+		SPELLCRIT = "Spell crit", HEAL = "Healing", SP = "Spell dmg", SP_ARCANE = "Arcane", SP_FIRE = "Fire",
+		SP_FROST = "Frost", SP_SHADOW = "Shadow", SP_NATURE = "Nature", SP_HOLY = "Holy" }
+	local ORDER = { "STR", "AGI", "STA", "INT", "SPI", "AP", "SP", "SP_ARCANE", "SP_FIRE", "SP_FROST", "SP_SHADOW",
+		"SP_NATURE", "SP_HOLY", "HEAL", "CRIT", "SPELLCRIT", "HIT", "WDMG", "ARMOR", "DEF", "HP", "MP5", "HP5" }
+	local function duration(min)
+		if not min then return nil end
+		if min >= 60 and min % 60 == 0 then return (min / 60) .. " h" end
+		if min >= 1 then return math.floor(min + 0.5) .. " min" end
+		return math.floor(min * 60 + 0.5) .. " sec"
+	end
+	function ns.Cons.effectLine(e)
+		if type(e) ~= "table" or type(e.text) ~= "string" then return nil end
+		local d, parts = e.text, {}
+		local names = {}
+		for _, k in ipairs(ORDER) do
+			if e.stats[k] and #names < 3 then names[#names + 1] = SHORT[k] end
+		end
+		if #names > 0 then
+			local n = d:match("by (%d+)") or d:match("gain (%d+)") or d:match("increases? [%a%s]-(%d+)")
+			parts[1] = (n and ("+" .. n .. " ") or "") .. table.concat(names, "/")
+		else
+			local a, b, what = d:match("restores (%d+) to (%d+) (%a+)")
+			if a then
+				parts[1] = a .. "-" .. b .. " " .. what
+			else
+				local n, w = d:match("restores (%d+) (%a+)")
+				if n then
+					parts[1] = n .. " " .. w
+					local s = tonumber(d:match(" over (%d+) sec"))
+					if s and not e.minutes then parts[2] = s .. " sec" end
+				end
+			end
+		end
+		parts[#parts + 1] = duration(e.minutes)
+		if #parts == 0 then return nil end
+		return table.concat(parts, " · ")
+	end
+end
+
 local function scanBags()
 	wipe(bagItems)
 	wipe(ownSpells)
