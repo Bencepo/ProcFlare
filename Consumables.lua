@@ -25,6 +25,7 @@ local function readable(v) return not issecret(v) and v ~= nil end
 local _, CLASS = UnitClass("player")
 local READY_CHECK_TIME = 120 -- seconds the glow stays on after a ready check
 local PREVIEW_TIME = 30
+local FLASK_LEVEL = 50 -- the lowest level a flask asks for (Flask of the Titans and the other flasks)
 
 local DEFAULTS = {
 	consGlow = true,      -- the bar's buttons glow for what is missing (instances, ready check)
@@ -255,6 +256,8 @@ local function scanBags()
 					local level = select(4, getItemInfo(id))
 					bagItems[id] = { id = id, spell = spell, kind = kind, effect = e, level = tonumber(level) or 0 }
 					ownSpells[spell] = bagItems[id]
+					-- remembered, so the buff still counts as an elixir once the last one is used
+					if kind == "ELIXIR" and db and db.consElixirSpells then db.consElixirSpells[spell] = true end
 				end
 			end
 		end
@@ -287,6 +290,11 @@ local function readBuffs(renewAt)
 			if kind == "FLASK" or kind == "FOOD" or kind == "CHILI" or kind == "ALCOHOL" then
 				have[kind] = true
 			else
+				-- an elixir of yours, one seen in your bags before, or one named so: no empty Elixir button
+				if kind == "ELIXIR" or (not kind and ((db and db.consElixirSpells and db.consElixirSpells[a.spellId])
+					or a.name:find("Elixir", 1, true))) then
+					have.ELIXIR = true
+				end
 				-- elixirs, scrolls and class buffs: one effect per stat
 				local e = effectOf(a.spellId)
 				if e then for k in pairs(e.stats) do cover[k] = true end end
@@ -387,6 +395,16 @@ local function evaluate()
 			end
 		end
 	end
+	-- a kind that is missing with none of it in your bags (Ben's test of #42): an empty button, so you
+	-- see what to buy. Only what the character could use: flasks from level FLASK_LEVEL.
+	local inBags = {}
+	for _, it in ipairs(list) do inBags[it.kind] = true end
+	local level = UnitLevel and UnitLevel("player")
+	if on("FLASK") and not have.FLASK and not inBags.FLASK and readable(level) and level >= FLASK_LEVEL then
+		add({ kind = "FLASK", empty = true })
+	end
+	if on("ELIXIR") and not have.ELIXIR and not inBags.ELIXIR then add({ kind = "ELIXIR", empty = true }) end
+	if on("FOOD") and not have.FOOD and not inBags.FOOD then add({ kind = "FOOD", empty = true }) end
 	-- healing and mana potions, explosives running low: the best one, with the count of all of its kind
 	local lowAt = db.consCombatMin or 5
 	if lowAt > 0 then
@@ -456,6 +474,8 @@ function ns.ConsMissing()
 	if not active() then return nil end
 	local list = evaluate()
 	if waiting then C_Timer.After(1, function() if ns.ConsBarQueue then ns.ConsBarQueue() end end) end
+	-- the preview shows something either way: nothing missing, a sample empty Flask button
+	if #list == 0 and GetTime() < previewUntil then return { { kind = "FLASK", empty = true } } end
 	return list
 end
 ns.ConsActive = active
@@ -579,6 +599,7 @@ function ns.ConsInit(saved, prefix)
 	for k, v in pairs(DEFAULTS) do
 		if db[k] == nil then db[k] = v end
 	end
+	if type(db.consElixirSpells) ~= "table" then db.consElixirSpells = {} end
 	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "READY_CHECK", "SPELLS_CHANGED",
 		"GROUP_ROSTER_UPDATE", "CHARACTER_POINTS_CHANGED", "PLAYER_ROLES_ASSIGNED", "SPELL_DATA_LOAD_RESULT" }) do
 		pcall(events.RegisterEvent, events, e)
