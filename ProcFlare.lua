@@ -183,6 +183,7 @@ anchor:SetScript("OnDragStop", function(self)
 	self:StopMovingOrSizing()
 	ns.AnchorMoved(true)
 end)
+anchor:EnableMouse(false) -- only in move mode (setMoving): never in the way of what lies under it
 
 local moveBg = anchor:CreateTexture(nil, "BACKGROUND")
 moveBg:SetPoint("TOPLEFT", -6, 6)
@@ -313,6 +314,7 @@ for i = 1, MAX_PROCS do
 		GameTooltip:Show()
 	end)
 	f:SetScript("OnLeave", hideTooltip)
+	f:EnableMouse(false) -- after the scripts: off until move mode (setMoving), also before the first move
 	slots[i] = f
 end
 

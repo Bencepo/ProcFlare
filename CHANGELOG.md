@@ -54,6 +54,7 @@ ProcFlare 2.0: a new look for the alerts and the settings window, Rebuff for eve
 
 ### Fixes
 
+- Rebuff icon and consumables buttons (#27): the mouse works on the whole icon again, with the tooltip and the click. Placed on or next to the action bars, they used to lose the mouse to the bars everywhere but a few small spots; they now lie above the action bars. The alerts no longer take the mouse before you first open move mode.
 - Options > AddOns > ProcFlare > Open: the game's options stay open behind the ProcFlare window. Closing them from the addon tainted the game's panels (blocked actions afterwards).
 - Fix: the settings toolkit no longer taints the game's popups and Escape menu (blocked actions such as stopping a cast or opening the spellbook).
 - Fix: in "Move icons" the big icon no longer disappears when a buff on you changes.
