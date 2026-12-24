@@ -21,8 +21,8 @@ end
 
 -- this character's own part: the consumables profile it uses and the shaman imbue choice
 local function ownPart(db, key)
-	local imbue = type(db.rebuffImbue) == "table" and db.rebuffImbue[key]
-	if type(imbue) == "table" and next(imbue) == nil then imbue = nil end
+	local imbue = type(db.rebuffImbue) == "table" and db.rebuffImbue[key] or nil
+	if type(imbue) ~= "table" or next(imbue) == nil then imbue = nil end
 	local profile = type(db.consProfileOf) == "table" and db.consProfileOf[key] or nil
 	if profile == nil and imbue == nil then return nil end
 	return { profile = profile, imbue = copy(imbue) }
@@ -91,7 +91,7 @@ function ns.ShareInit(db)
 				end)
 				for _, x in ipairs(list) do
 					local c = chars[x[1]]
-					if c and c.class then x[2] = x[1] .. " (" .. (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c.class] or c.class) .. ")" end
+					if c and c.class then x[2] = x[1] .. " (" .. (_G.LOCALIZED_CLASS_NAMES_MALE and _G.LOCALIZED_CLASS_NAMES_MALE[c.class] or c.class) .. ")" end
 				end
 				return list
 			end,
