@@ -67,9 +67,6 @@ local BUFFS = {
 		-- replaced; cast is your choice (#30, imbueFor): Automatic, Last used or a fixed imbue
 		{ id = 8232, alts = { 8024, 8033, 8017 }, weapon = 16, imbue = true, scope = "self", on = true,
 			label = "Weapon imbue" },
-		-- off hand (dual wield): only once the main hand has its imbue, so the cast lands on the off hand
-		{ id = 8024, alts = { 8232, 8033, 8017 }, weapon = 17, imbue = true, scope = "self", on = true,
-			label = "Weapon imbue off hand" },
 	},
 	HUNTER = {
 		{ id = 19506, scope = "self", on = true },                                  -- Trueshot Aura (raid-wide talent)
@@ -200,7 +197,8 @@ local function usableSpell(name)
 end
 
 ---------------------------------------------------------------- shaman weapon imbues (#30)
--- Your choice per hand, per character: db.rebuffImbue[name-realm] = { [16] = "AUTO", [17] = ..., last16, last17 }.
+-- Your choice for the main hand, per character: db.rebuffImbue[name-realm] = { [16] = "AUTO", last16 = ... }.
+-- Shamans in Forever cannot dual wield, so there is no off-hand choice (RebuffInit drops old [17] / last17).
 local function imbueSaved()
 	local key = (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
 	db.rebuffImbue = db.rebuffImbue or {}
@@ -264,7 +262,7 @@ local function imbueFor(slot)
 	return knows(pick.ranks[1][1]), spellIcon(pick.ranks[1][1]), IMBUE_TEXT.AUTO
 end
 
--- An imbue you cast yourself: remembered for "Last used" on the hand whose enchant is the freshest.
+-- An imbue you cast yourself: remembered for "Last used" (main hand only).
 local function imbueKeyOf(spell)
 	local name = spell and spellName(spell)
 	if not name then return nil end
@@ -277,13 +275,11 @@ local function rememberImbue(spell)
 	local key = imbueKeyOf(spell)
 	if not key or not db then return end
 	C_Timer.After(0.5, function()
-		local ok, mh, mhExp, _, _, oh, ohExp = pcall(GetWeaponEnchantInfo)
-		if not ok or issecret(mh) or issecret(oh) or issecret(mhExp) or issecret(ohExp) then return end
-		local slot = 16
-		if oh and (not mh or (ohExp or 0) > (mhExp or 0)) then slot = 17 end
+		local ok, mh = pcall(GetWeaponEnchantInfo)
+		if not ok or issecret(mh) or not mh then return end -- the cast did not land on the main hand
 		local saved = imbueSaved()
-		if saved["last" .. slot] == key then return end
-		saved["last" .. slot] = key
+		if saved.last16 == key then return end
+		saved.last16 = key
 		if ns.RebuffRebuild then ns.RebuffRebuild() end -- "Last used" now names this imbue
 	end)
 end
@@ -436,9 +432,6 @@ local function weaponScan()
 			local has, exp = mh, mhExp
 			if slot == 17 then has, exp = oh, ohExp end
 			if not ok or issecret(has) or issecret(exp) or not hasWeapon(slot) then
-				found[k] = huge
-			elseif e.def.imbue and slot == 17 and not clear(mh) then
-				-- the main hand first: an imbue cast now would land there
 				found[k] = huge
 			elseif has then
 				found[k] = (exp or 0) / 1000
@@ -889,7 +882,7 @@ btn:SetScript("OnEnter", function(self)
 	end
 	for _, e in ipairs(entries) do
 		if e.def.imbue and e.how and hasWeapon(e.def.weapon) then
-			GameTooltip:AddDoubleLine((e.def.weapon == 17 and "Off hand: " or "Main hand: ") .. e.cast, e.how,
+			GameTooltip:AddDoubleLine("Main hand: " .. e.cast, e.how,
 				0.8, 0.8, 0.8, 0.55, 0.59, 0.65)
 		end
 	end
@@ -1064,6 +1057,13 @@ function ns.RebuffInit(saved, prefix)
 		if db[k] == nil then db[k] = v end
 	end
 	db.rebuffOn = db.rebuffOn or {}
+	-- #30 had an off-hand imbue entry (id 8024) and choice; shamans in Forever cannot dual wield
+	db.rebuffOn[8024] = nil
+	if type(db.rebuffImbue) == "table" then
+		for _, c in pairs(db.rebuffImbue) do
+			if type(c) == "table" then c[17], c.last17 = nil, nil end
+		end
+	end
 	-- what you cast survives /reload (GetTime keeps running); old entries are dropped
 	db.rebuffMemory = db.rebuffMemory or {}
 	memory = db.rebuffMemory
@@ -1237,24 +1237,22 @@ function ns.RebuffOptions(window, L, R)
 		if i % 2 == 0 then row = row - 24 end
 	end
 	if #defs % 2 == 1 then row = row - 24 end
-	-- shaman: which imbue each hand gets (#30)
+	-- shaman: which imbue the main hand gets (#30)
 	if CLASS == "SHAMAN" then
 		local function items()
 			local list = { { "AUTO", "Automatic (learned last)" }, { "LAST", "Last used" } }
 			for _, im in ipairs(IMBUES) do list[#list + 1] = { im.key, spellName(im.ranks[1][1]) or im.key } end
 			return list
 		end
-		for i, slot in ipairs({ 16, 17 }) do
-			win:Dropdown(i == 1 and L or R, row - 4, slot == 16 and "Imbue main hand" or "Imbue off hand", 200, items,
-				function() return imbueSaved()[slot] or "AUTO" end,
-				function(v)
-					imbueSaved()[slot] = v
-					buildEntries()
-					ns.RebuffRefresh()
-				end, "Automatic: the imbue whose highest rank you learned last. Last used: the one you put on this hand "
-				.. "yourself. A choice you have not learned yet works like Automatic. An imbue already on the weapon is "
-				.. "never replaced." .. (slot == 17 and " Off hand: only with a weapon there, after the main hand." or ""))
-		end
+		win:Dropdown(L, row - 4, "Imbue main hand", 200, items,
+			function() return imbueSaved()[16] or "AUTO" end,
+			function(v)
+				imbueSaved()[16] = v
+				buildEntries()
+				ns.RebuffRefresh()
+			end, "Automatic: the imbue whose highest rank you learned last. Last used: the one you put on your weapon "
+			.. "yourself. A choice you have not learned yet works like Automatic. An imbue already on the weapon is "
+			.. "never replaced.")
 		row = row - 52
 	end
 	if #defs == 0 then
