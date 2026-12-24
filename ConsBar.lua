@@ -769,11 +769,56 @@ local function eachActionButton(fn)
 	end
 end
 
+-- The size and spacing of the action buttons the bar was dropped next to (in the bar's units), or nil.
+-- Ben's test (Dec 2026): snapped edges alone did not look flush, because our buttons were 36 px and
+-- the action buttons larger; next to them the bar takes their size and spacing.
+local function neighbourSize(range)
+	local l, r, b, t = bar:GetLeft(), bar:GetRight(), bar:GetBottom(), bar:GetTop()
+	if not (l and r and b and t) then return end
+	local scale = bar:GetEffectiveScale()
+	local near, best
+	local all = {}
+	eachActionButton(function(o)
+		local ol, or_, ob, ot = o:GetLeft(), o:GetRight(), o:GetBottom(), o:GetTop()
+		if not (ol and or_ and ob and ot) then return end
+		local k = o:GetEffectiveScale() / scale
+		ol, or_, ob, ot = ol * k, or_ * k, ob * k, ot * k
+		all[#all + 1] = { ol, or_, ob, ot }
+		local dx = math.max(ol - r, l - or_, 0)
+		local dy = math.max(ob - t, b - ot, 0)
+		local d = dx + dy
+		if d <= range and (not best or d < best) then best, near = d, all[#all] end
+	end)
+	if not near then return end
+	local size = near[2] - near[1]
+	-- the spacing: the closest neighbour of that button in the same row (or column)
+	local gap
+	for _, o in ipairs(all) do
+		if math.abs(o[4] - near[4]) < 1 and o[1] > near[2] then
+			local g = o[1] - near[2]
+			if not gap or g < gap then gap = g end
+		elseif math.abs(o[1] - near[1]) < 1 and o[4] < near[3] then
+			local g = near[3] - o[4]
+			if not gap or g < gap then gap = g end
+		end
+	end
+	return size, gap
+end
+
 local function snapToButtons()
 	---@diagnostic disable-next-line: undefined-field
 	local m = _G.EditModeManagerFrame
 	local ok, on = false, false
 	if m and m.IsSnapEnabled then ok, on = pcall(m.IsSnapEnabled, m) end
+	if ok and on then
+		local size, gap = neighbourSize(BUTTON_SNAP * UIParent:GetEffectiveScale() / bar:GetEffectiveScale())
+		if size and size > 10 and (math.abs(size - (db.consBarButton or SIZE)) > 0.5
+			or (gap and math.abs(gap - (db.consBarGap or GAP)) > 0.5)) then
+			db.consBarButton = size
+			if gap and gap < 20 then db.consBarGap = gap end
+			rebuild()
+		end
+	end
 	local l, r, b, t = bar:GetLeft(), bar:GetRight(), bar:GetBottom(), bar:GetTop()
 	if not (l and r and b and t) then return end
 	local scale = bar:GetEffectiveScale()
