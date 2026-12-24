@@ -659,51 +659,49 @@ function ns.ConsDebug()
 	if ns.ConsBarDebug then ns.ConsBarDebug() end
 end
 
--- Settings: the warnings, what glows, then the bar's sections and the profiles.
+-- Settings, all in the Consumables tab (Ben's option A, Dec 2026): the tiles (one per kind of the bar,
+-- with its "Bar" and "Warn" switches), the bar's layout and when it shows, the warnings, the profiles.
 function ns.ConsOptions(win, L, R)
-	local sec = win:Section("consumables", "Consumables warnings", 262, "list")
+	if ns.ConsBarGrid then ns.ConsBarGrid(win, L, R) end
+	if ns.ConsBarOptions then ns.ConsBarOptions(win, L, R) end
+	local sec = win:Section("consumables", "Warnings", 242, "bell")
 	local function set(key) return function(v) db[key] = v; update() end end
-	sec:Check(L, -8, "Glow what is missing in instances", "In a dungeon or raid, and for two minutes after a ready "
-		.. "check, the bar's buttons glow for the flask, elixirs, Well Fed food and weapon oil or stone your role is "
-		.. "missing and that are in your bags. Out of combat the bar then shows, whatever its own setting says.",
-		function() return db.consGlow end, set("consGlow"))
-	sec:Dropdown(R, -6, "Role", 200, { { "auto", "Automatic (group role, talents)" }, { "TANK", "Tank" }, { "HEALER", "Healer" },
+	sec:Dropdown(L, -6, "Role", 200, { { "auto", "Automatic (group role, talents)" }, { "TANK", "Tank" }, { "HEALER", "Healer" },
 		{ "MELEE", "Damage: melee and ranged" }, { "CASTER", "Damage: caster" } }, function() return db.consRole end,
 		set("consRole"), "Which stats count. Automatic: the role set in your group, else your talents.")
-	sec:Check(L, -36, "Red edge when a buff runs out", "A button whose buff runs out soon gets a red edge, with the "
+	local prev = sec:Button("Preview", 110, ns.ConsPreview, "The glow for 30 seconds, also outside an instance. "
+		.. "The bar must be on; nothing missing: a sample flask.", "play")
+	prev:SetPoint("TOPLEFT", R, -22)
+	sec:Check(L, -56, "Red edge when a buff runs out", "A button whose buff runs out soon gets a red edge, with the "
 		.. "time left.", function() return db.consRedEdge end, set("consRedEdge"))
-	sec:Slider(L, -72, "Red edge below", 1, 15, 1, function() return db.consRedMin end, set("consRedMin"),
+	sec:Slider(R, -52, "Red edge below", 1, 15, 1, function() return db.consRedMin end, set("consRedMin"),
 		"Minutes left on the buff when the red edge starts.", 170, function(v) return v .. " min" end)
-	sec:Slider(R, -52, "Potions, explosives low below", 0, 20, 1, function() return db.consCombatMin end,
+	sec:Slider(L, -86, "Potions, explosives low below", 0, 20, 1, function() return db.consCombatMin end,
 		set("consCombatMin"), "Healing and mana potions and engineering explosives: the count on their button turns "
 		.. "red below this (all of that kind in your bags), and one chat line when you enter an instance. 0: never.", 170)
-	sec:Slider(R, -96, "Reagents low below", 1, 40, 1, function() return db.consReagentMin end, set("consReagentMin"),
+	sec:Slider(R, -86, "Reagents low below", 1, 40, 1, function() return db.consReagentMin end, set("consReagentMin"),
 		"Your class's reagents (e.g. Symbol of Kings, Sacred Candle, Arcane Powder): one chat line when you enter an "
 		.. "instance below this count; Soul Shards below half of it.", 170)
-	local prev = sec:Button("Preview", 110, ns.ConsPreview, "The glow for 30 seconds, also outside an instance.", "play")
-	prev:SetPoint("TOPLEFT", L, -120)
-	sec:Text(L, -156, "The bar must be on (Consumables bar, below). Nothing missing: no glow.", 420)
-	sec:Check(L, -188, "Alert on a ready check", "On a ready check, one large line in the middle of the screen names "
+	-- the warnings without a tile of their own (the tiles' "Warn" switches have the rest)
+	local extra = { { "CHILI", "Dragonbreath Chili", "Glows on the Buff food button when you have it but not its buff." },
+		{ "ALCOHOL", "Drink (rum, grog)", "Glows on the Buff food button when you have one but not its buff." },
+		{ "REAGENT", "Class reagents low", "One chat line when you enter an instance with your class's reagents below "
+			.. "the count above." } }
+	for i, k in ipairs(extra) do
+		local key = "consKind" .. k[1]
+		sec:Check(i == 2 and R or L, -128 - (i == 3 and 26 or 0), k[2], k[3], function() return db[key] ~= false end, set(key))
+	end
+	sec:Check(L, -186, "Alert on a ready check", "On a ready check, one large line in the middle of the screen names "
 		.. "what your role is missing (flask, elixirs, food, weapon oil or stone), with a sound. Nothing missing: "
 		.. "no alert. Works without the bar.", function() return db.consAlert end, set("consAlert"))
 	local UI = LibStub and LibStub("BencepoUI-1.0", true)
 	if UI then
-		sec:Dropdown(R, -182, "Alert sound", 200, UI:SoundChoices(), function() return db.consAlertSound end,
+		sec:Dropdown(R, -178, "Alert sound", 200, UI:SoundChoices(), function() return db.consAlertSound end,
 			function(v) db.consAlertSound = v; UI:PlaySound(v, "RAID_WARNING", db.channel or "SFX") end,
 			"The sound of the ready check alert. Uses the sound channel of the Sound section.")
 	end
 	local test = sec:Button("Test alert", 110, ns.ConsAlertTest, "The alert as a ready check shows it: what is "
 		.. "missing now, else a sample line.", "play")
-	test:SetPoint("TOPLEFT", L, -222)
-	-- what glows: two columns of switches
-	local rows = math.ceil(#WATCH_KINDS / 2)
-	local kinds = win:Section("conskinds", "Consumables: what glows or runs low", rows * 28 + 12, "search")
-	for i, k in ipairs(WATCH_KINDS) do
-		local key = "consKind" .. k[1]
-		kinds:Check(i <= rows and L or R, -8 - ((i - 1) % rows) * 28, k[2], nil, function() return db[key] end, set(key))
-	end
-	-- the bar and the profiles have a tab of their own in the settings (BencepoUI 33)
-	if win.Tab then win:Tab("bar") end
-	if ns.ConsBarOptions then ns.ConsBarOptions(win, L, R) end
+	test:SetPoint("TOPLEFT", L, -212)
 	if ns.ConsProfileOptions then ns.ConsProfileOptions(win, L, R) end
 end

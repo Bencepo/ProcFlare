@@ -76,6 +76,18 @@ local KINDS = {
 }
 local KIND_NAME = {}
 for _, k in ipairs(KINDS) do KIND_NAME[k[1]] = k[2] end
+-- each kind can be left off the bar (the tiles in the settings, Dec 2026): consBarKind<KEY>, on by
+-- default; a kind left off still comes up while its warning has something missing
+for _, k in ipairs(KINDS) do
+	DEFAULTS["consBarKind" .. k[1]] = true
+	ns.consKeys["consBarKind" .. k[1]] = true
+end
+-- an item of each kind for the tiles' icon when there is none in your bags (item ids from memory of
+-- Classic; a missing one shows the question mark)
+local SAMPLE_ITEM = { FOOD = 8952, DRINK = 8766, BUFFFOOD = 13928, HEALING = 13446, HEALTHSTONE = 9421, MANA = 13444,
+	RUNE = 12662, POTION = 13442, PROTECTION = 13457, FLASK = 13510, ELIXIR = 13452, JUJU = 12460, SCROLL = 10310,
+	BANDAGE = 14530, WEAPON = 12404, EXPLOSIVE = 10646, HEARTH = 6948 }
+local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 -- Key bindings (Esc > Key Bindings > ProcFlare consumables, Bindings.xml): one per kind, so a key stays
 -- on its kind when other buttons come and go. Each kind has its own button, ProcFlareConsBar<KEY>.
@@ -394,7 +406,9 @@ local function entries()
 	local list, d = {}, charData()
 	for _, k in ipairs(KINDS) do
 		local kind = k[1]
-		if kind == "CUSTOM" then
+		-- left off the bar (the settings tiles): only while its warning has something missing
+		local on = db["consBarKind" .. kind] ~= false or glowFor[kind]
+		if on and kind == "CUSTOM" then
 			for i = 1, MAX_CUSTOM do
 				local id = d.custom[i]
 				if id then
@@ -406,7 +420,7 @@ local function entries()
 			-- the empty "add your own slot" button only while placing the bar (Edit Mode, move mode), so the
 			-- bar ends at its last real button (Ben, Dec 2026)
 			if placeholder and #d.custom < MAX_CUSTOM then list[#list + 1] = { key = "CUSTOMADD", kind = "CUSTOM", custom = #d.custom + 1 } end
-		else
+		elseif on then
 			local pin = d.pins[kind] and items[d.pins[kind]]
 			if pin and pin.kind ~= kind then pin = nil end -- kept before the split of Food / Water / Buff food
 			local it = pin or (byKind[kind] and byKind[kind][1])
@@ -1031,9 +1045,166 @@ function ns.ConsBarRefresh()
 	rebuild()
 end
 
--- Settings: two sections of ProcFlare's window, the bar and when it shows.
+-- The tiles in the settings (Consumables tab, Ben's design of Dec 2026): what a kind's icon shows there,
+-- the best item in your bags, else a sample item. Returns the texture and the item's name (nil: none).
+function ns.ConsBarIcon(kind)
+	local it = byKind[kind] and byKind[kind][1]
+	if kind == "CUSTOM" and db then
+		local id = charData().custom[1]
+		it = id and { id = id }
+	end
+	if it and C then return C.itemIcon(it.id) or QUESTION, C.itemName(it.id) end
+	local sample = SAMPLE_ITEM[kind]
+	return (sample and C_Item.GetItemIconByID and C_Item.GetItemIconByID(sample)) or QUESTION, nil
+end
+-- the kinds for the tiles: key, name (read only)
+ns.ConsBarKinds = KINDS
+-- the bags read again for the tiles (the bar reads them only while it is on)
+function ns.ConsBarScan()
+	if db and C and not db.consBar and not InCombatLockdown() then scan() end
+end
+
+-- the warning a tile's "Warn" switch stands for (Consumables.lua, consKind<KEY>); kinds without one
+-- show no switch. Dragonbreath Chili, drinks and class reagents have theirs in the warnings section.
+local WARN_OF = { FLASK = "FLASK", ELIXIR = "ELIXIR", SCROLL = "SCROLL", BUFFFOOD = "FOOD", WEAPON = "WEAPON",
+	HEALING = "HEALPOT", MANA = "MANAPOT", EXPLOSIVE = "BOMB" }
+local WARN_TIP = {
+	FLASK = "Glows in a dungeon or raid when you have no flask on.",
+	ELIXIR = "Glows when an elixir your role wants is missing (one per stat, none for a stat a class buff gives).",
+	SCROLL = "Glows when a scroll your role wants is missing.",
+	BUFFFOOD = "Glows when you are not Well Fed. Dragonbreath Chili and drinks: Warnings, below.",
+	WEAPON = "Glows when your main hand has no weapon oil or stone.",
+	HEALING = "Red count below the limit in Warnings, and one chat line when you enter an instance.",
+	MANA = "Red count below the limit in Warnings, and one chat line when you enter an instance.",
+	EXPLOSIVE = "Red count below the limit in Warnings, and one chat line when you enter an instance.",
+}
+local TILE_GAP = 6
+local TILE_BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 }
+
+-- Settings: the tiles, one per kind, with the bar's and the warnings' main switches above them.
+function ns.ConsBarGrid(win, L, R)
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	local sec = win:Section("constiles", "Consumables", 40, "bag")
+	local width = (sec:GetWidth() or 0) > 0 and sec:GetWidth() or 520
+	local inner = width - 2 * L
+	-- four columns where the width allows, at least two
+	local cols = max(2, min(4, floor((inner + TILE_GAP) / (104 + TILE_GAP))))
+	local w = floor((inner - TILE_GAP * (cols - 1)) / cols)
+	local rows = floor((#KINDS + cols - 1) / cols)
+	-- the name gets the room it needs (two lines when it must), the same for every tile; the rest is
+	-- compact: the switches right under it, the icon beside them (Ben: little space above and below)
+	local nameH = 12
+	local probe = sec:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	probe:SetWidth(w - 8)
+	probe:SetWordWrap(true)
+	for _, k in ipairs(KINDS) do
+		probe:SetText(k[1] == "CUSTOM" and "Your own slots" or k[2])
+		nameH = max(nameH, math.ceil(probe:GetStringHeight() or 0))
+	end
+	probe:Hide()
+	local TILE_H = nameH + 50
+	sec:Check(L, -6, "Consumables bar", "A bar with one button per kind of consumable: the best item in your bags, "
+		.. "its count, cooldown and buff time. Left-click uses it; right-click chooses the item. Only items your "
+		.. "character can use. Key bindings: Esc > Key Bindings > ProcFlare consumables.",
+		function() return db.consBar end, function(v)
+			db.consBar = v
+			closePicker()
+			rebuild()
+		end)
+	sec:Check(R, -6, "Warnings in instances", "In a dungeon or raid, and for two minutes after a ready "
+		.. "check, the bar's buttons glow for the flask, elixirs, Well Fed food and weapon oil or stone your role is "
+		.. "missing. Out of combat the bar then shows, whatever its own setting says. Which kinds: \"Warn\" on the "
+		.. "tiles.", function() return db.consGlow end, function(v)
+			db.consGlow = v
+			if ns.ConsRefresh then ns.ConsRefresh() end
+		end)
+	local T = sec.T
+	local tiles = {}
+	for i, k in ipairs(KINDS) do
+		local kind, name = k[1], (k[1] == "CUSTOM" and "Your own slots" or k[2])
+		local col, row = (i - 1) % cols, floor((i - 1) / cols)
+		local x, y = L + col * (w + TILE_GAP), -32 - row * (TILE_H + TILE_GAP)
+		local tile = CreateFrame("Frame", nil, sec, "BackdropTemplate")
+		tile:SetSize(w, TILE_H)
+		tile:SetPoint("TOPLEFT", x, y)
+		tile:SetBackdrop(TILE_BACKDROP)
+		if UI and UI.Paint then
+			UI:Paint(tile, T.panel, nil, T.line)
+		else
+			tile:SetBackdropColor(T.panel[1], T.panel[2], T.panel[3], 1)
+			tile:SetBackdropBorderColor(T.line[1], T.line[2], T.line[3], 1)
+		end
+		-- the name centred along the top; never cut: the smaller font, then two lines
+		local fs = tile:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		fs:SetPoint("TOP", 0, -5)
+		fs:SetWidth(w - 8)
+		fs:SetWordWrap(true)
+		fs:SetText(name)
+		fs:SetTextColor(T.text[1], T.text[2], T.text[3])
+		-- the icon, with what it shows on mouseover
+		local hold = CreateFrame("Frame", nil, tile)
+		hold:SetSize(32, 32)
+		hold:SetPoint("BOTTOMLEFT", 8, 6)
+		local icon = hold:CreateTexture(nil, "ARTWORK")
+		icon:SetAllPoints()
+		if UI and UI.SkinIcon then UI:SkinIcon(icon, hold, T) end
+		hold:EnableMouse(true)
+		hold:SetScript("OnEnter", function(self)
+			local _, item = ns.ConsBarIcon(kind)
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText(name, 1, 1, 1)
+			GameTooltip:AddLine(item and ("On the bar: " .. item) or "None in your bags.", nil, nil, nil, true)
+			GameTooltip:Show()
+		end)
+		hold:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		-- the two switches, right of the icon; short labels, the full name in the tooltip
+		local barKey, warnKey = "consBarKind" .. kind, WARN_OF[kind] and ("consKind" .. WARN_OF[kind])
+		local sx = x + 48
+		local on = sec:Check(sx, y - nameH - 8, name .. ": on the bar", kind == "CUSTOM"
+			and "Your own slots on the bar (right-click a button of the bar to add one)."
+			or "A button for it on the bar, with the best item in your bags. Off: it shows only while its warning "
+			.. "has something missing.", function() return db[barKey] ~= false end, function(v)
+				db[barKey] = v
+				rebuild()
+			end)
+		on.label:SetText("Bar")
+		on.label:SetFontObject("GameFontHighlightSmall")
+		on:SetHitRectInsets(0, -30, -3, -3)
+		on:SetFrameLevel(tile:GetFrameLevel() + 2)
+		if warnKey then
+			local warn = sec:Check(sx, y - nameH - 28, name .. ": warn", WARN_TIP[kind],
+				function() return db[warnKey] ~= false end, function(v)
+					db[warnKey] = v
+					if ns.ConsRefresh then ns.ConsRefresh() end
+				end)
+			warn.label:SetText("Warn")
+			warn.label:SetFontObject("GameFontHighlightSmall")
+			warn:SetHitRectInsets(0, -36, -3, -3)
+			warn:SetFrameLevel(tile:GetFrameLevel() + 2)
+		end
+		tiles[#tiles + 1] = { kind = kind, icon = icon, key = barKey }
+	end
+	sec.h = 32 + rows * (TILE_H + TILE_GAP) - TILE_GAP + 6
+	if win.Relayout then win:Relayout() end
+	local function paintIcons()
+		for _, t in ipairs(tiles) do
+			t.icon:SetTexture((ns.ConsBarIcon(t.kind)))
+			local shown = db[t.key] ~= false
+			t.icon:SetDesaturated(not shown)
+			t.icon:SetAlpha(shown and 1 or 0.45)
+		end
+	end
+	win:OnRefresh(paintIcons)
+	sec:HookScript("OnShow", function()
+		ns.ConsBarScan()
+		paintIcons()
+	end)
+end
+
+-- Settings: two sections of ProcFlare's window, the bar's layout and when it shows. The bar's main
+-- switch is above the tiles (ns.ConsBarGrid).
 function ns.ConsBarOptions(win, L, R)
-	local sec = win:Section("consbar", "Consumables bar", 304, "list")
+	local sec = win:Section("consbar", "Bar layout", 244, "grid")
 	local function set(key, layout)
 		return function(v)
 			db[key] = v
@@ -1042,17 +1213,7 @@ function ns.ConsBarOptions(win, L, R)
 		end
 	end
 	local function pct(v) return v .. " %" end
-	sec:Check(L, -8, "Consumables bar", "A bar with one button per kind of consumable: the best item in your bags, "
-		.. "its count, cooldown and buff time. Left-click uses it; right-click chooses the item. Only items your "
-		.. "character can use. Key bindings: Esc > Key Bindings > ProcFlare consumables.",
-		function() return db.consBar end, function(v)
-			db.consBar = v
-			closePicker()
-			rebuild()
-		end)
-	sec:Slider(R, -12, "Bar size", 50, 200, 10, function() return db.consBarScale end, set("consBarScale", true),
-		"Size of the whole bar in percent.", 170, pct)
-	sec:Dropdown(L, -48, "Direction", 170, { { "RIGHT", "Left to right" }, { "LEFT", "Right to left" },
+	sec:Dropdown(L, -6, "Direction", 170, { { "RIGHT", "Left to right" }, { "LEFT", "Right to left" },
 		{ "DOWN", "Top to bottom" }, { "UP", "Bottom to top" } }, function() return db.consBarDir end,
 		function(v)
 			-- the corner the buttons now start from stays where it is on the screen
@@ -1063,54 +1224,57 @@ function ns.ConsBarOptions(win, L, R)
 			rebuild()
 		end,
 		"The way the buttons run. After \"Per row\" buttons a new row (or column) starts.")
-	sec:Slider(R, -56, "Per row", 1, 24, 1, function() return db.consBarPerRow end, set("consBarPerRow"),
+	sec:Slider(R, -10, "Bar size", 50, 200, 10, function() return db.consBarScale end, set("consBarScale", true),
+		"Size of the whole bar in percent.", 170, pct)
+	sec:Slider(L, -54, "Per row", 1, 24, 1, function() return db.consBarPerRow end, set("consBarPerRow"),
 		"Buttons in a row (in a column when they run up or down) before the next one starts.", 170)
-	sec:Slider(L, -100, "Button size", 24, 56, 2, function() return db.consBarButton end, set("consBarButton"),
-		"Size of one button in pixels, before the bar size.", 170)
-	sec:Slider(R, -100, "Spacing", 0, 16, 1, function() return db.consBarGap end, set("consBarGap"),
+	sec:Slider(R, -54, "Button size", 24, 56, 2, function() return db.consBarButton end, set("consBarButton"),
+		"Size of one button in pixels, before the bar size. Dropped next to action buttons with Snap on, the bar "
+		.. "takes their size and spacing.", 170)
+	sec:Slider(L, -92, "Spacing", 0, 16, 1, function() return db.consBarGap end, set("consBarGap"),
 		"Space between the buttons in pixels.", 170)
-	sec:Slider(L, -144, "Opacity in combat", 0, 100, 5, function() return db.consBarAlphaIn end, function(v)
+	sec:Slider(R, -92, "Background opacity", 0, 100, 5, function() return db.consBarBgAlpha end, set("consBarBgAlpha"),
+		"How solid the background is.", 170, pct)
+	sec:Slider(L, -130, "Opacity in combat", 0, 100, 5, function() return db.consBarAlphaIn end, function(v)
 		db.consBarAlphaIn = v
 		ns.ConsBarAlpha()
 	end, "How solid the bar is in combat. 0: invisible, but still clickable and its key bindings work.", 170, pct)
-	sec:Slider(R, -144, "Opacity out of combat", 0, 100, 5, function() return db.consBarAlphaOut end, function(v)
+	sec:Slider(R, -130, "Opacity out of combat", 0, 100, 5, function() return db.consBarAlphaOut end, function(v)
 		db.consBarAlphaOut = v
 		ns.ConsBarAlpha()
 	end, "How solid the bar is out of combat.", 170, pct)
-	sec:Check(L, -188, "Background", "A background behind the bar, in the colour and opacity below.",
+	sec:Check(L, -170, "Background", "A background behind the bar, in the colour and opacity set here.",
 		function() return db.consBarBack end, set("consBarBack"))
-	sec:Check(R, -188, "Coloured borders", "Button borders in the colour below (the window's accent until you pick "
+	sec:Check(R, -170, "Coloured borders", "Button borders in the colour below (the window's accent until you pick "
 		.. "one); off: black.", function() return db.consBarBorder end, set("consBarBorder"))
-	sec:Swatch(L, -222, "Background colour", "The colour behind the bar.",
+	sec:Swatch(L, -196, "Background colour", "The colour behind the bar.",
 		function() return db.consBarBgColor or BG end, function(c)
 			db.consBarBgColor = { c[1], c[2], c[3] }
 			rebuild()
 		end)
-	sec:Swatch(R, -222, "Border colour", "The colour of the button borders.",
+	sec:Swatch(R, -196, "Border colour", "The colour of the button borders.",
 		function() return ns.ConsBarBorderColor() end, function(c)
 			db.consBarBorderColor = { c[1], c[2], c[3] }
 			rebuild()
 		end)
-	sec:Slider(L, -250, "Background opacity", 0, 100, 5, function() return db.consBarBgAlpha end, set("consBarBgAlpha"),
-		"How solid the background is.", 170, pct)
 	local reset = sec:Button("Default colours", 140, function()
 		db.consBarBgColor, db.consBarBorderColor = nil, nil
 		rebuild()
 		if ns.win then ns.win:Refresh() end
 	end, "Background and borders in ProcFlare's colours again.")
-	reset:SetPoint("TOPLEFT", R, -262)
+	reset:SetPoint("TOPLEFT", L, -220)
 
-	local vis = win:Section("consbarshow", "Consumables bar: when it shows", 132, "eye")
+	local vis = win:Section("consbarshow", "When the bar shows", 112, "eye")
 	vis:Dropdown(L, -6, "Show", 200, { { "ALWAYS", "Always" }, { "COMBAT", "Only in combat" },
 		{ "NOCOMBAT", "Only out of combat" } }, function() return db.consBarShow end, set("consBarShow"),
 		"In combat the bar shows and hides by itself; its key bindings work while it is hidden.")
 	vis:Check(R, -8, "Only in dungeons and raids", "Hidden outside instances.", function() return db.consBarInstance end,
 		set("consBarInstance"))
-	vis:Check(R, -36, "Only in a group", "Hidden while you play alone.", function() return db.consBarGroup end,
+	vis:Check(R, -32, "Only in a group", "Hidden while you play alone.", function() return db.consBarGroup end,
 		set("consBarGroup"))
 	vis:Check(L, -56, "Hidden while dead", "Also as a ghost.", function() return db.consBarHideDead end,
 		set("consBarHideDead"))
-	vis:Check(R, -64, "Hidden on a flight path", nil, function() return db.consBarHideTaxi end, set("consBarHideTaxi"))
-	vis:Text(L, -96, "Right-click a button to choose its item. Place it: Esc > Edit Mode. "
-		.. "Keys: Esc > Key Bindings > ProcFlare consumables.", 420)
+	vis:Check(R, -56, "Hidden on a flight path", nil, function() return db.consBarHideTaxi end, set("consBarHideTaxi"))
+	vis:Text(L, -82, "Right-click a button to choose its item. Place it: Esc > Edit Mode (Snap on: it snaps to "
+		.. "your action buttons). Keys: Esc > Key Bindings > ProcFlare consumables.", 470)
 end
