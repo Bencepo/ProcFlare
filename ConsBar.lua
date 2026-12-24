@@ -220,9 +220,14 @@ end
 ---------------------------------------------------------------- the bar
 local bar = CreateFrame("Frame", "ProcFlareConsBar", UIParent)
 bar:SetSize(SIZE, SIZE)
--- above the action bars (MEDIUM), so buttons snapped against them keep the mouse on their whole face
-bar:SetFrameStrata("MEDIUM") -- like the action bars: the game's windows (collections, bags, character) open above it (Ben, Dec 2026)
-bar:SetFrameLevel(2)
+-- on the action bars' layer (MEDIUM), a few levels above their buttons, so buttons snapped against
+-- them keep the mouse on their whole face, while the game's windows (collections, bags, character;
+-- raised above everything on that layer when they open) cover it (Ben, Dec 2026: HIGH lay over them)
+bar:SetFrameStrata("MEDIUM")
+do
+	local ab = _G["ActionButton1"]
+	bar:SetFrameLevel(((ab and ab.GetFrameLevel and ab:GetFrameLevel()) or 4) + 3)
+end
 bar:SetMovable(true)
 bar:SetClampedToScreen(true)
 bar:Hide()
