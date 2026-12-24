@@ -403,7 +403,9 @@ local function entries()
 						pinned = true }
 				end
 			end
-			if #d.custom < MAX_CUSTOM then list[#list + 1] = { key = "CUSTOMADD", kind = "CUSTOM", custom = #d.custom + 1 } end
+			-- the empty "add your own slot" button only while placing the bar (Edit Mode, move mode), so the
+			-- bar ends at its last real button (Ben, Dec 2026)
+			if placeholder and #d.custom < MAX_CUSTOM then list[#list + 1] = { key = "CUSTOMADD", kind = "CUSTOM", custom = #d.custom + 1 } end
 		else
 			local pin = d.pins[kind] and items[d.pins[kind]]
 			if pin and pin.kind ~= kind then pin = nil end -- kept before the split of Food / Water / Buff food
