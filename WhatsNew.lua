@@ -4,13 +4,14 @@ local _, ns = ...
 ns.WhatsNew = {
 	{ "p", "ProcFlare 2.0: a new look for the alerts and the settings window, Rebuff for every class, a window look of your own, your own sounds, and fixes for taint and the rebuff icon." },
 	{ "h", "New" },
-	{ 1, "Settings in tabs (BencepoUI 33): Alerts, Procs, Rebuff, Consumables, Bar, Sounds and Look. A centred header with the logo next to the name, What's new, Report a bug and Website as round buttons, and Export and Import at the bottom. Sections inside a tab are always open; the window opens on the tab you used last; a tab taller than the screen scrolls." },
+	{ 1, "Settings in tabs (BencepoUI 33): Alerts, Procs, Rebuff, Consumables, Sounds and Look. A centred header with the logo next to the name, What's new, Report a bug and Website as round buttons, and Export and Import at the bottom. Sections inside a tab are always open; the window opens on the tab you used last; a tab taller than the screen scrolls." },
 	{ 1, "New characters: on the first login of a character without its own consumables profile or imbue choice, ProcFlare offers to copy them from another character (same class first, newest first) with a preview. Skip asks never again for that character; \"Not for new characters\" turns it off (switch under Look > New characters)." },
 	{ 1, "Report a bug (round bug button in the settings header): a window with the link for a new issue and a report to copy: version, game client, language, the errors this addon caught (with how often) and its last steps. \"Clear errors\" empties the list." },
 	{ 1, "When this addon causes a Lua error, a small message says so once per error and session (never in combat); a click opens the report." },
 	{ 1, "What's new: after an update, once per version, a window lists the changes of that version. Switch \"Show after an update\" in it; the round sparkle button in the settings header opens it any time." },
 	{ 1, "Share settings: Export gives your settings as one line of text, Import takes such a line and shows each change (\"setting: now -> new\") before anything is applied. Window positions, histories and records are not part of it." },
 	{ 1, "Shared toolkit updated to BencepoUI 33." },
+	{ 1, "Consumables tab: the consumables bar and its warnings are one tab now. A tile for each kind of the bar (Food, Water, Buff food, potions, flask, elixir ... and your own slots) shows the best item in your bags (or a sample) with two switches: \"Bar\" keeps its button on the bar, \"Warn\" lets it glow or count red when something is missing. A kind left off the bar still comes up while its warning has something missing. The bar's and the warnings' main switches sit above the tiles; layout, when the bar shows, the warnings (role, red edge, low counts, Dragonbreath Chili, drinks, reagents, ready check alert) and the profiles follow in compact sections. The separate Bar tab is gone; every setting kept its value." },
 	{ 1, "Consumables bar: conjured food is on the Food button and conjured water on the Water button; the separate \"Conjured food and water\" button is gone." },
 	{ 1, "Consumables bar: dropped next to action buttons (Snap on), it takes their button size and spacing, so the icons line up exactly." },
 	{ 1, "Consumables bar: the empty \"add your own slot\" button shows only while placing the bar (move mode, Edit Mode), so the bar ends at its last item." },
@@ -71,4 +72,4 @@ ns.WhatsNew = {
 	{ 1, "Fix: Rebuff can no longer run into a Lua error when the game hides whether a blessing on a player is yours; it then counts as yours, as when the caster is hidden." },
 	{ 1, "Fix: switching on \"Procs on the target\" or \"Other procs\" no longer alerts at once for your debuffs already on the target." },
 }
-ns.WhatsNewSum = "88cfa874"
+ns.WhatsNewSum = "8806a280"
