@@ -13,7 +13,7 @@
 -- data is only which stats count for which role, WoW Forever's stacking rules and a short list of
 -- class reagents. English game client: the stats are read from the description texts.
 
-local _, ns = ...
+local ADDON, ns = ...
 local floor, max = math.floor, math.max
 local format = string.format
 local ipairs, pairs, pcall, tonumber, tostring, type, wipe = ipairs, pairs, pcall, tonumber, tostring, type, wipe
@@ -33,6 +33,8 @@ local DEFAULTS = {
 	consRole = "auto",    -- auto, TANK, HEALER, MELEE, CASTER
 	consReagentMin = 10,  -- a reagent below this count is shown (Soul Shards: half)
 	consCombatMin = 5,    -- healing and mana potions, explosives: shown below this count (0: never)
+	consAlert = false,    -- a large line in the middle of the screen on a ready check (Ben, 6a: off by default)
+	consAlertSound = "kit:RAID_WARNING", -- ... with this sound (UI:SoundChoices)
 }
 -- what glows or runs low, each can be switched off (#27 part 3): consKind<KIND>
 local WATCH_KINDS = { { "FLASK", "Flask" }, { "ELIXIR", "Elixirs" }, { "SCROLL", "Scrolls" }, { "FOOD", "Well Fed food" },
@@ -43,6 +45,7 @@ for _, k in ipairs(WATCH_KINDS) do DEFAULTS["consKind" .. k[1]] = true end
 -- profiles (ConsProfiles.lua) hold these, plus the place
 ns.consKeys = ns.consKeys or {}
 for k in pairs(DEFAULTS) do ns.consKeys[k] = true end
+ns.consKeys.consAlertSound = nil -- a sound, like the Sound section's: the same for every profile
 
 ---------------------------------------------------------------- what counts
 -- The stats each role wants. Keys are found in the descriptions of the use spells (statsOf).
@@ -477,11 +480,70 @@ local function warnReagents()
 	if #low > 0 then print((PREFIX or "ProcFlare: ") .. "running low: " .. table.concat(low, ", ")) end
 end
 
+-- The ready check alert (6a): one large line in the middle of the screen naming what is missing, with
+-- a sound, only when something is. Off by default. The bar's low counts and reagents are left out.
+local ALERT_TIME = 8
+local alertFrame
+local function showAlert(text)
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if not alertFrame then
+		alertFrame = CreateFrame("Frame", nil, UIParent)
+		alertFrame:SetFrameStrata("HIGH")
+		alertFrame:SetSize(900, 40)
+		alertFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 220)
+		alertFrame:EnableMouse(false)
+		alertFrame.text = alertFrame:CreateFontString(nil, "OVERLAY")
+		if UI then UI:TitleFont(alertFrame.text, ADDON, 28, "GameFontNormalHuge") else alertFrame.text:SetFontObject("GameFontNormalHuge") end
+		alertFrame.text:SetPoint("CENTER")
+		alertFrame.text:SetShadowOffset(2, -2)
+		alertFrame.text:SetShadowColor(0, 0, 0, 1)
+		alertFrame.text:SetTextColor(1, 0.55, 0.44)
+		local fade = alertFrame:CreateAnimationGroup()
+		local a = fade:CreateAnimation("Alpha")
+		a:SetFromAlpha(1)
+		a:SetToAlpha(0)
+		a:SetStartDelay(ALERT_TIME)
+		a:SetDuration(1)
+		fade:SetScript("OnFinished", function() alertFrame:Hide() end)
+		alertFrame.fade = fade
+	end
+	alertFrame.text:SetText(text)
+	alertFrame.fade:Stop()
+	alertFrame:SetAlpha(1)
+	alertFrame:Show()
+	alertFrame.fade:Play()
+	if UI then UI:PlaySound(db.consAlertSound, "RAID_WARNING", db.channel or "SFX") end
+end
+
+-- "Missing: Flask, Elixir, Well Fed food": each kind once, in the bar's order.
+local function alertText()
+	local names, seen = {}, {}
+	for _, r in ipairs(evaluate()) do
+		local t = not r.reagent and (KIND_TEXT[r.kind] or r.kind)
+		if t and not seen[t] then seen[t] = true; names[#names + 1] = t end
+	end
+	return #names > 0 and ("Missing: " .. table.concat(names, ", ")) or nil
+end
+
+local function readyAlert(retry)
+	if not (db and db.consAlert) or InCombatLockdown() then return end
+	local text = alertText()
+	-- item data still loading: look once more a second later
+	if waiting and not retry then C_Timer.After(1, function() readyAlert(true) end) return end
+	if text then showAlert(text) end
+end
+
+-- Test button: what is missing now, else a sample line.
+function ns.ConsAlertTest()
+	showAlert(alertText() or "Missing: Flask, Well Fed food (sample)")
+end
+
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event)
 	if event == "READY_CHECK" then
 		readyUntil = GetTime() + READY_CHECK_TIME
 		C_Timer.After(READY_CHECK_TIME + 0.5, update)
+		C_Timer.After(0.5, readyAlert)
 	elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
 		local _, itype = IsInInstance()
 		if not (itype == "party" or itype == "raid") then
@@ -578,7 +640,7 @@ end
 
 -- Settings: the warnings, what glows, then the bar's sections and the profiles.
 function ns.ConsOptions(win, L, R)
-	local sec = win:Section("consumables", "Consumables warnings", 214, "list")
+	local sec = win:Section("consumables", "Consumables warnings", 262, "list")
 	local function set(key) return function(v) db[key] = v; update() end end
 	sec:Check(L, -8, "Glow what is missing in instances", "In a dungeon or raid, and for two minutes after a ready "
 		.. "check, the bar's buttons glow for the flask, elixirs, Well Fed food and weapon oil or stone your role is "
@@ -600,6 +662,18 @@ function ns.ConsOptions(win, L, R)
 	local prev = sec:Button("Preview", 110, ns.ConsPreview, "The glow for 30 seconds, also outside an instance.", "play")
 	prev:SetPoint("TOPLEFT", L, -120)
 	sec:Text(L, -156, "The bar must be on (Consumables bar, below). Nothing missing: no glow.", 420)
+	sec:Check(L, -188, "Alert on a ready check", "On a ready check, one large line in the middle of the screen names "
+		.. "what your role is missing (flask, elixirs, food, weapon oil or stone), with a sound. Nothing missing: "
+		.. "no alert. Works without the bar.", function() return db.consAlert end, set("consAlert"))
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if UI then
+		sec:Dropdown(R, -182, "Alert sound", 200, UI:SoundChoices(), function() return db.consAlertSound end,
+			function(v) db.consAlertSound = v; UI:PlaySound(v, "RAID_WARNING", db.channel or "SFX") end,
+			"The sound of the ready check alert. Uses the sound channel of the Sound section.")
+	end
+	local test = sec:Button("Test alert", 110, ns.ConsAlertTest, "The alert as a ready check shows it: what is "
+		.. "missing now, else a sample line.", "play")
+	test:SetPoint("TOPLEFT", L, -222)
 	-- what glows: two columns of switches
 	local rows = math.ceil(#WATCH_KINDS / 2)
 	local kinds = win:Section("conskinds", "Consumables: what glows or runs low", rows * 28 + 12, "search")
