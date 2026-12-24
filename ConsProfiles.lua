@@ -1,12 +1,12 @@
 -- ProcFlare: Consumables profiles
 -- Copyright (c) 2026 Bencepo. All rights reserved.
 --
--- Profiles for the consumables watcher and bar (#27, part 3; Ben 1a to 4a): a profile holds their
+-- Profiles for the consumables warnings and bar (#27, part 3; Ben 1a to 4a): a profile holds their
 -- settings, places and colours (the keys in ns.consKeys), nothing of the proc alerts or Rebuff. Each
 -- character picks one; new characters use "Default", which all of them share until they pick another.
 -- The items chosen in the bar's picker and your own slots stay with the character (db.consBarChars).
 --
--- The live settings stay where the watcher and the bar read them (db.cons...). The profile is loaded
+-- The live settings stay where the warnings and the bar read them (db.cons...). The profile is loaded
 -- into them at login and on a switch, and saved from them at logout and before a switch.
 --
 -- Export and import: a line of text, "PFC1;" then key=value pairs. Only known keys with the type of
@@ -55,6 +55,10 @@ function ns.ConsProfilesInit(saved, prefix)
 	db, PREFIX = saved, prefix
 	db.consProfiles = db.consProfiles or {}
 	db.consProfileOf = db.consProfileOf or {}
+	-- profiles saved with the watcher row (before Ben's option A): once each (Consumables.lua)
+	if ns.ConsMigrate then
+		for _, p in pairs(db.consProfiles) do ns.ConsMigrate(p) end
+	end
 	-- the first time: the settings as they are become "Default"
 	if not db.consProfiles[DEFAULT] then save(DEFAULT) end
 	local name = current()
@@ -201,7 +205,7 @@ function ns.ConsProfileOptions(win, L, R)
 		for _, name in ipairs(names()) do items[#items + 1] = { name, name } end
 		return items
 	end, current, function(name) switch(name) end,
-		"The settings of the consumables watcher and bar this character uses. Items you chose in the bar's picker "
+		"The settings of the consumables warnings and bar this character uses. Items you chose in the bar's picker "
 		.. "and your own slots stay with the character.")
 	local function ask(o)
 		if UI and UI.Confirm then UI:Confirm(T, o) end

@@ -1,11 +1,12 @@
 -- ProcFlare: Consumables
 -- Copyright (c) 2026 Bencepo. All rights reserved.
 --
--- The consumables watcher (#27): in a dungeon or raid, and for two minutes after a ready check,
--- a row of buttons shows the flask, elixirs, food, drink and weapon oil or stone your role is
--- missing and that are in your bags; a click uses the item. Reagents of your class, healing and mana
--- potions and engineering explosives that run low show at the end of the row with their count in red.
--- Items the character cannot use (level, profession skill, class, reputation) are never shown.
+-- The consumables warnings (#27, Ben's option A: one bar). In a dungeon or raid, and for two minutes
+-- after a ready check, this works out the flask, elixirs, Well Fed food, chili, drink and weapon oil or
+-- stone your role is missing and that are in your bags; the bar (ConsBar.lua) makes those buttons glow
+-- (ns.ConsMissing). Class reagents, healing and mana potions and engineering explosives that run low:
+-- one chat line per instance (the bar shows potions and explosives with a red count). Items the
+-- character cannot use (level, profession skill, class, reputation) never count.
 --
 -- Everything is read from the game: what an item does comes from its use spell (C_Item.GetItemSpell
 -- and the spell's description), what you already have from your buffs and the weapon. ProcFlare's own
@@ -13,7 +14,7 @@
 -- class reagents. English game client: the stats are read from the description texts.
 
 local _, ns = ...
-local floor, max, min = math.floor, math.max, math.min
+local floor, max = math.floor, math.max
 local format = string.format
 local ipairs, pairs, pcall, tonumber, tostring, type, wipe = ipairs, pairs, pcall, tonumber, tostring, type, wipe
 local tsort = table.sort
@@ -22,18 +23,18 @@ local issecret = ns.issecret
 local function readable(v) return not issecret(v) and v ~= nil end
 
 local _, CLASS = UnitClass("player")
-local MAX_BUTTONS = 10
-local READY_CHECK_TIME = 120 -- seconds the watcher shows after a ready check
+local READY_CHECK_TIME = 120 -- seconds the glow stays on after a ready check
 local PREVIEW_TIME = 30
 
 local DEFAULTS = {
-	consumables = true,   -- the watcher
+	consGlow = true,      -- the bar's buttons glow for what is missing (instances, ready check)
+	consRedEdge = true,   -- a red edge on a button whose buff runs out
+	consRedMin = 5,       -- ... below these minutes (Ben, 3b: 1 to 15)
 	consRole = "auto",    -- auto, TANK, HEALER, MELEE, CASTER
 	consReagentMin = 10,  -- a reagent below this count is shown (Soul Shards: half)
 	consCombatMin = 5,    -- healing and mana potions, explosives: shown below this count (0: never)
-	consScale = 100,      -- size in percent
 }
--- what the watcher looks for, each can be switched off (#27 part 3): consKind<KIND>
+-- what glows or runs low, each can be switched off (#27 part 3): consKind<KIND>
 local WATCH_KINDS = { { "FLASK", "Flask" }, { "ELIXIR", "Elixirs" }, { "SCROLL", "Scrolls" }, { "FOOD", "Well Fed food" },
 	{ "CHILI", "Dragonbreath Chili" }, { "ALCOHOL", "Drink (rum, grog)" }, { "WEAPON", "Weapon oil or stone" },
 	{ "REAGENT", "Class reagents low" }, { "HEALPOT", "Healing potions low" }, { "MANAPOT", "Mana potions low" },
@@ -42,7 +43,6 @@ for _, k in ipairs(WATCH_KINDS) do DEFAULTS["consKind" .. k[1]] = true end
 -- profiles (ConsProfiles.lua) hold these, plus the place
 ns.consKeys = ns.consKeys or {}
 for k in pairs(DEFAULTS) do ns.consKeys[k] = true end
-ns.consKeys.consPos = true
 
 ---------------------------------------------------------------- what counts
 -- The stats each role wants. Keys are found in the descriptions of the use spells (statsOf).
@@ -325,12 +325,11 @@ end
 local function evaluate()
 	wipe(result)
 	scanBags()
-	if not readBuffs((db.rebuffMinutes or 2) * 60) then return result end
+	-- a buff that runs out soon is still there: the bar gives it a red edge, not a glow
+	if not readBuffs(0) then return result end
 	local want = ROLE_STATS[role()]
 	local list = {}
-	for _, it in pairs(bagItems) do
-		if not (ns.consHidden and ns.consHidden[it.id]) then list[#list + 1] = it end
-	end
+	for _, it in pairs(bagItems) do list[#list + 1] = it end
 	tsort(list, sortByLevel)
 	local function useful(it)
 		for k in pairs(it.effect.stats) do if want[k] then return true end end
@@ -416,8 +415,8 @@ local function evaluate()
 	return result
 end
 
----------------------------------------------------------------- the row of buttons
-local KIND_TEXT = { FLASK = "Flask", ELIXIR = "Elixir", SCROLL = "Scroll", FOOD = "Food", CHILI = "Dragonbreath Chili",
+---------------------------------------------------------------- what the bar glows for
+local KIND_TEXT = { FLASK = "Flask", ELIXIR = "Elixir", SCROLL = "Scroll", FOOD = "Well Fed food", CHILI = "Dragonbreath Chili",
 	ALCOHOL = "Drink", WEAPON = "Weapon oil or stone", HEALPOT = "Healing potion", MANAPOT = "Mana potion",
 	BOMB = "Explosive" }
 local STAT_TEXT = { AGI = "Agility", STR = "Strength", STA = "Stamina", INT = "Intellect", SPI = "Spirit", AP = "attack power",
@@ -426,218 +425,47 @@ local STAT_TEXT = { AGI = "Agility", STR = "Strength", STA = "Stamina", INT = "I
 	SP_ARCANE = "arcane damage", SP_FIRE = "fire damage", SP_FROST = "frost damage", SP_SHADOW = "shadow damage",
 	SP_NATURE = "nature damage", SP_HOLY = "holy damage" }
 
-local row = CreateFrame("Frame", "ProcFlareConsumables", UIParent)
-row:SetSize(40, 40)
-row:SetFrameStrata("HIGH") -- above the action bars (MEDIUM), as the bar and the rebuff icon
-row:SetMovable(true)
-row:SetClampedToScreen(true)
-row:Hide()
-row.title = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-row.title:SetPoint("BOTTOMLEFT", row, "TOPLEFT", 0, 4)
-row.title:SetText("Consumables")
+-- "Missing: Agility, Strength" for the bar's tooltip, from an entry of evaluate().
+local function missingText(r)
+	local stats = {}
+	for k in pairs(r.missing or {}) do stats[#stats + 1] = STAT_TEXT[k] or k end
+	tsort(stats)
+	return (KIND_TEXT[r.kind] or r.kind) .. (#stats > 0 and (": " .. table.concat(stats, ", ")) or "")
+end
+ns.Cons.missingText = missingText
 
-local buttons = {}
 local readyUntil, previewUntil = 0, 0
-local placeholder = false -- sample icons to drag: in Edit Mode (editing) or ProcFlare's move mode (moving)
-local editing, moving = false, false
-local redraw
 
-local function onEnter(self)
-	local r = self.entry
-	if not r then return end
-	GameTooltip:SetOwner(self, "ANCHOR_TOP")
-	GameTooltip:AddLine(itemName(r.id))
-	if r.reagent then
-		GameTooltip:AddLine(format("%sOnly %d left (warning below %d).", r.kind and (KIND_TEXT[r.kind] .. ": ") or "",
-			r.count, r.limit), 1, 0.4, 0.3, true)
-	else
-		local stats = {}
-		for k in pairs(r.missing or {}) do stats[#stats + 1] = STAT_TEXT[k] or k end
-		tsort(stats)
-		GameTooltip:AddLine(KIND_TEXT[r.kind] .. (#stats > 0 and (": " .. table.concat(stats, ", ")) or ""), 0.8, 0.8, 0.8, true)
-		GameTooltip:AddLine("Left-click: use. Right-click: hide it until you leave the instance.", 0.55, 0.59, 0.65, true)
-	end
-	GameTooltip:Show()
-end
-
-local function makeButton(i)
-	local b = CreateFrame("Button", "ProcFlareConsumable" .. i, row, "SecureActionButtonTemplate")
-	b:SetSize(36, 36)
-	b:RegisterForClicks("AnyUp", "AnyDown")
-	b.icon = b:CreateTexture(nil, "ARTWORK")
-	b.icon:SetAllPoints()
-	b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	b.border = b:CreateTexture(nil, "BACKGROUND")
-	b.border:SetPoint("TOPLEFT", -1, 1)
-	b.border:SetPoint("BOTTOMRIGHT", 1, -1)
-	b.border:SetColorTexture(0, 0, 0, 1)
-	b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-	b.count:SetPoint("BOTTOMRIGHT", -2, 2)
-	b:SetScript("OnEnter", onEnter)
-	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	-- right-click: hide this item until you leave the instance (the secure part only knows type1)
-	b:SetScript("PostClick", function(self, button)
-		if button == "RightButton" and self.entry and not self.entry.reagent then
-			ns.consHidden = ns.consHidden or {}
-			ns.consHidden[self.entry.id] = true
-		end
-		C_Timer.After(0.5, redraw)
-	end)
-	buttons[i] = b
-	return b
-end
-
-local function applyLayout()
-	if not db or InCombatLockdown() then return end
-	local s = (db.consScale or 100) / 100
-	row:SetScale(s)
-	row:ClearAllPoints()
-	local p = db.consPos
-	if p and p[3] == 2 then
-		row:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p[1] / s, p[2] / s)
-	elseif p then
-		row:SetPoint("CENTER", UIParent, "CENTER", p[1] / s, p[2] / s) -- saved before #27's move fix: the centre
-	else
-		row:SetPoint("CENTER", UIParent, "CENTER", 0, -240)
-	end
-end
-
--- consPos = { x, y, 2 }: the row's top left in UIParent units from its bottom left, so a row that gains
--- or loses buttons keeps its left edge where it was placed.
-local function savePlace()
-	local l, t = row:GetLeft(), row:GetTop()
-	if l and t then
-		local s = row:GetScale()
-		db.consPos = { l * s, t * s, 2 }
-	end
-	applyLayout()
-end
-
--- ProcFlare's move mode: a handle over the row to drag it (snaps like in Edit Mode, UI:Snap). Not
--- while Edit Mode shows its own mover.
-local handle = CreateFrame("Frame", nil, row)
-handle:SetPoint("TOPLEFT", -4, 18)
-handle:SetPoint("BOTTOMRIGHT", 4, -4)
-handle:SetFrameLevel(row:GetFrameLevel() + 30)
-handle:EnableMouse(true)
-handle:RegisterForDrag("LeftButton")
-handle.bg = handle:CreateTexture(nil, "BACKGROUND")
-handle.bg:SetAllPoints()
-handle.bg:SetColorTexture(0.1, 0.4, 0.8, 0.35)
-handle:Hide()
-handle:SetScript("OnDragStart", function()
-	if not InCombatLockdown() then row:StartMoving() end
-end)
-handle:SetScript("OnDragStop", function()
-	row:StopMovingOrSizing()
-	if InCombatLockdown() then return end
-	local UI = LibStub and LibStub("BencepoUI-1.0", true)
-	if UI and UI.Snap then UI:Snap(row) end
-	savePlace()
-end)
-
-local function setPlaceholder()
-	placeholder = editing or moving
-	handle:SetShown(moving and not editing)
-end
-
-local function skin(b)
-	local T = ns.T
-	if b.skinned or not (T and ns.UI) then return end
-	b.skinned = true
-	b.border:SetColorTexture(T.accent[1], T.accent[2], T.accent[3], 1)
-end
-
--- Shown: the watcher is on, out of combat, and in a dungeon or raid, after a ready check or in a preview.
+-- The warnings are on now: switched on, out of combat, and in a dungeon or raid, after a ready check
+-- or in a preview.
 local function active()
-	if not db or not db.consumables or InCombatLockdown() then return false end
+	if not db or not db.consGlow or InCombatLockdown() then return false end
 	local now = GetTime()
 	if now < readyUntil or now < previewUntil then return true end
 	local _, itype = IsInInstance()
 	return itype == "party" or itype == "raid"
 end
 
-local function show(list, sample)
-	local n = min(#list, MAX_BUTTONS)
-	for i = 1, MAX_BUTTONS do
-		local b = buttons[i] or (i <= n and makeButton(i))
-		if b then
-			local r = list[i]
-			if r and i <= n then
-				skin(b)
-				b.entry = not sample and r or nil
-				b.icon:SetTexture(r.icon or itemIcon(r.id))
-				b.icon:SetDesaturated(sample and true or false)
-				if r.reagent then
-					b.count:SetText("|cffff4040" .. r.count .. "|r")
-					b:SetAttribute("type1", nil)
-				elseif sample then
-					b.count:SetText("")
-					b:SetAttribute("type1", nil)
-				else
-					local c = itemCount(r.id)
-					b.count:SetText(readable(c) and c > 1 and tostring(c) or "")
-					if r.kind == "WEAPON" then
-						b:SetAttribute("type1", "macro")
-						b:SetAttribute("macrotext1", "/use item:" .. r.id .. "\n/use 16")
-					else
-						b:SetAttribute("type1", "item")
-						b:SetAttribute("item1", "item:" .. r.id)
-					end
-				end
-				b:ClearAllPoints()
-				b:SetPoint("LEFT", row, "LEFT", (i - 1) * 40, 0)
-				b:Show()
-			else
-				b.entry = nil
-				b:SetAttribute("type1", nil)
-				b:Hide()
-			end
-		end
-	end
-	row:SetWidth(max(1, n) * 40 - 4)
-	row.title:SetText(sample and "Consumables: drag to move" or "Consumables")
-	row:SetShown(n > 0)
-end
-
-local SAMPLES = { { id = 13510 }, { id = 13452 }, { id = 13928 } } -- Flask of the Titans, Elixir of the Mongoose, Grilled Squid
-redraw = function()
-	if not db or InCombatLockdown() then return end
-	if placeholder then
-		show(SAMPLES, true)
-		return
-	end
-	if not active() then
-		show({}, false)
-		return
-	end
+-- For the bar (ConsBar.lua, Ben's option A): what your role is missing and is in your bags, in the
+-- order of evaluate() (flask, Well Fed food, chili, drink, elixirs, scrolls, weapon oil or stone, then
+-- stock running low). nil while the warnings are off or not now.
+function ns.ConsMissing()
+	if not active() then return nil end
 	local list = evaluate()
-	show(list, false)
-	if #list == 0 and GetTime() < previewUntil then
-		row:SetWidth(160)
-		row.title:SetText("Consumables: nothing missing")
-		row:Show()
-	end
-	-- spell texts that were not loaded yet: once more in a moment
-	if waiting then C_Timer.After(1, redraw) end
+	if waiting then C_Timer.After(1, function() if ns.ConsBarQueue then ns.ConsBarQueue() end end) end
+	return list
 end
+ns.ConsActive = active
 
----------------------------------------------------------------- updates
-local queued = false
-local function queue()
-	if queued then return end
-	queued = true
-	C_Timer.After(0.5, function()
-		queued = false
-		redraw()
-	end)
+local function update()
+	if ns.ConsBarQueue then ns.ConsBarQueue() end
 end
 
 -- One chat line per instance when reagents, potions or explosives run low (5a).
 local warnedFor
 local function warnReagents()
 	local _, itype = IsInInstance()
-	if not (db and db.consumables) or not (itype == "party" or itype == "raid") then return end
+	if not (db and db.consBar) or not (itype == "party" or itype == "raid") then return end
 	local name, _, _, _, _, _, _, instanceId = GetInstanceInfo()
 	local key = tostring(instanceId) .. tostring(name)
 	if warnedFor == key then return end
@@ -650,106 +478,79 @@ local function warnReagents()
 end
 
 local events = CreateFrame("Frame")
-events:SetScript("OnEvent", function(_, event, unit)
-	if event == "PLAYER_REGEN_DISABLED" then
-		-- fires right before the lock: the secure buttons can still be hidden
-		if not InCombatLockdown() then row:Hide() end
-		return
-	elseif event == "UNIT_AURA" and unit ~= "player" then
-		return
-	elseif event == "READY_CHECK" then
+events:SetScript("OnEvent", function(_, event)
+	if event == "READY_CHECK" then
 		readyUntil = GetTime() + READY_CHECK_TIME
-		C_Timer.After(READY_CHECK_TIME + 0.5, queue)
+		C_Timer.After(READY_CHECK_TIME + 0.5, update)
 	elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
 		local _, itype = IsInInstance()
 		if not (itype == "party" or itype == "raid") then
-			-- out of the instance: hidden items come back, the next instance warns again
-			ns.consHidden, warnedFor = nil, nil
+			warnedFor = nil -- out of the instance: the next one warns again
 		else
 			C_Timer.After(5, warnReagents)
 		end
 	end
-	queue()
+	update()
 end)
 
--- Your consumables that are about to run out: looked at every 15 seconds while the row can show.
+-- Once per profile (ConsProfiles.lua) and for the live settings, from the watcher row of #34 to #40
+-- (Ben's option A, 10a): a watcher that was on switches the bar on, shown in dungeons and raids as the
+-- row was; its switch becomes the glow; its place and size are dropped. Role and limits stay as they are.
+function ns.ConsMigrate(p)
+	if type(p) ~= "table" or (p.consumables == nil and p.consPos == nil and p.consScale == nil) then return end
+	if p.consumables ~= false and not p.consBar then
+		p.consBar = true
+		p.consBarInstance = true
+	end
+	if p.consGlow == nil then p.consGlow = p.consumables ~= false end
+	p.consumables, p.consPos, p.consScale = nil, nil, nil
+end
+
+-- Your consumables that are about to run out: looked at every 15 seconds while the warnings are on.
 local ticker
 
 function ns.ConsInit(saved, prefix)
 	db, PREFIX = saved, prefix
+	ns.ConsMigrate(db)
 	-- this character's profile first (ConsProfiles.lua), then defaults for what it does not hold
 	if ns.ConsProfilesInit then ns.ConsProfilesInit(db, prefix) end
 	for k, v in pairs(DEFAULTS) do
 		if db[k] == nil then db[k] = v end
 	end
-	applyLayout()
-	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-		"UNIT_AURA", "BAG_UPDATE_DELAYED", "UNIT_INVENTORY_CHANGED", "READY_CHECK", "SPELLS_CHANGED",
+	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "READY_CHECK", "SPELLS_CHANGED",
 		"GROUP_ROSTER_UPDATE", "CHARACTER_POINTS_CHANGED", "PLAYER_ROLES_ASSIGNED", "SPELL_DATA_LOAD_RESULT" }) do
 		pcall(events.RegisterEvent, events, e)
 	end
 	if not ticker then
-		ticker = C_Timer.NewTicker(15, function() if active() then queue() end end)
-	end
-	-- the game's Edit Mode: sample icons to drag, also outside an instance
-	local UI = LibStub and LibStub("BencepoUI-1.0", true)
-	if UI and UI.EditMode then
-		UI:EditMode(row, { addon = "ProcFlare", label = "ProcFlare consumables", theme = ns.T, pad = { 4, 18, 4, 4 },
-			onEnter = function()
-				if not db.consumables then return false end
-				editing = true
-				setPlaceholder()
-				redraw()
-			end,
-			onExit = function()
-				editing = false
-				setPlaceholder()
-				redraw()
-			end,
-			onMoved = savePlace,
-			sliders = { { "Size", 50, 200, 10, function() return db.consScale end,
-				function(v)
-					db.consScale = v
-					applyLayout()
-					if ns.win then ns.win:Refresh() end
-				end, function(v) return v .. " %" end, "Size of the consumables row in percent." } } })
+		ticker = C_Timer.NewTicker(15, function() if active() then update() end end)
 	end
 	if ns.ConsBarInit then ns.ConsBarInit(db, PREFIX) end
 end
 
--- ProcFlare's move mode on or off (setMoving): sample icons and a handle to drag, while the watcher is
--- on. Out of combat only (secure buttons); the end of combat redraws.
-function ns.ConsMove(on)
-	moving = (on and db and db.consumables) and true or false
-	setPlaceholder()
-	queue()
-end
-
--- Shows the row for 30 seconds outside an instance too.
--- After a profile switch or import: place and contents again.
--- Defaults for what a loaded profile does not hold.
+-- After a profile switch or import: defaults for what a loaded profile does not hold.
 function ns.ConsDefaults()
+	ns.ConsMigrate(db)
 	for k, v in pairs(DEFAULTS) do
 		if db[k] == nil then db[k] = v end
 	end
 end
 
 function ns.ConsRefresh()
-	applyLayout()
-	queue()
+	update()
 end
 
+-- The glow for 30 seconds, also outside an instance.
 function ns.ConsPreview()
 	previewUntil = GetTime() + PREVIEW_TIME
-	redraw()
-	C_Timer.After(PREVIEW_TIME + 0.5, redraw)
+	update()
+	C_Timer.After(PREVIEW_TIME + 0.5, update)
 end
 
--- /pfl cons: what the watcher reads, to check it against the game.
+-- /pfl cons: what the warnings read, to check it against the game.
 function ns.ConsDebug()
 	local p = PREFIX or "ProcFlare: "
 	local _, itype = IsInInstance()
-	print(p .. format("consumables=%s active=%s instance=%s role=%s", tostring(db.consumables), tostring(active()),
+	print(p .. format("glow=%s active=%s instance=%s role=%s", tostring(db.consGlow), tostring(active()),
 		tostring(itype), role()))
 	local list = evaluate()
 	for _, it in pairs(bagItems) do
@@ -767,42 +568,41 @@ function ns.ConsDebug()
 	print(p .. "  covered: " .. table.concat(covered, ",") .. "  up: " .. table.concat(up, ",") ..
 		"  weapon enchants: " .. tostring(weaponEnchants()))
 	for _, r in ipairs(list) do
-		print(p .. format("  show: %s (%d) %s", itemName(r.id), r.id, r.reagent and ("reagent " .. r.count) or r.kind))
+		print(p .. format("  missing: %s (%d) %s", itemName(r.id), r.id, r.reagent and ("low " .. r.count) or r.kind))
 	end
 	for _, r in ipairs(REAGENTS[CLASS] or {}) do
 		print(p .. format("  reagent: %s (%d) count=%d", itemName(r.item), r.item, itemCount(r.item)))
-	end	if ns.ConsBarDebug then ns.ConsBarDebug() end
+	end
+	if ns.ConsBarDebug then ns.ConsBarDebug() end
 end
 
--- Settings: a section of ProcFlare's window.
+-- Settings: the warnings, what glows, then the bar's sections and the profiles.
 function ns.ConsOptions(win, L, R)
-	local sec = win:Section("consumables", "Consumables (instances)", 176, "list")
-	local function set(key) return function(v) db[key] = v; applyLayout(); queue() end end
-	sec:Check(L, -8, "Consumables watcher", "In a dungeon or raid, and for two minutes after a ready check: a row of "
-		.. "buttons for the flask, elixirs, food, drink and weapon oil or stone your role is missing and that are in your "
-		.. "bags. Click one to use it. Hidden in combat. Items your character cannot use are left out.", function() return db.consumables end, set("consumables"))
+	local sec = win:Section("consumables", "Consumables warnings", 214, "list")
+	local function set(key) return function(v) db[key] = v; update() end end
+	sec:Check(L, -8, "Glow what is missing in instances", "In a dungeon or raid, and for two minutes after a ready "
+		.. "check, the bar's buttons glow for the flask, elixirs, Well Fed food and weapon oil or stone your role is "
+		.. "missing and that are in your bags. Out of combat the bar then shows, whatever its own setting says.",
+		function() return db.consGlow end, set("consGlow"))
 	sec:Dropdown(R, -6, "Role", 200, { { "auto", "Automatic (group role, talents)" }, { "TANK", "Tank" }, { "HEALER", "Healer" },
 		{ "MELEE", "Damage: melee and ranged" }, { "CASTER", "Damage: caster" } }, function() return db.consRole end,
 		set("consRole"), "Which stats count. Automatic: the role set in your group, else your talents.")
-	sec:Slider(L, -44, "Reagents low below", 1, 40, 1, function() return db.consReagentMin end, set("consReagentMin"),
-		"Your class's reagents (e.g. Symbol of Kings, Sacred Candle, Arcane Powder) show at the end of the row in red "
-		.. "below this count; Soul Shards below half of it. One chat line when you enter an instance.", 170)
-	sec:Slider(L, -88, "Potions, explosives low below", 0, 20, 1, function() return db.consCombatMin end,
-		set("consCombatMin"), "Healing and mana potions and engineering explosives in your bags show at the end of the "
-		.. "row in red below this count (the best one, with the count of all of its kind). 0: never.", 170)
-	sec:Slider(R, -52, "Row size", 50, 200, 10, function() return db.consScale end, set("consScale"),
-		"Size of the consumables row in percent.", 170, function(v) return v .. " %" end)
-	local prev = sec:Button("Preview", 110, ns.ConsPreview, "Shows the row for 30 seconds, also outside an instance.", "play")
-	prev:SetPoint("TOPLEFT", L, -138)
-	local back = sec:Button("Show hidden items", 150, function()
-		ns.consHidden = nil
-		queue()
-	end, "Items you right-clicked away show again.")
-	back:SetPoint("TOPLEFT", L + 124, -138)
-	sec:Text(R + 40, -136, "Place it: Esc > Edit Mode.", 190)
-	-- what it looks for: two columns of switches
+	sec:Check(L, -36, "Red edge when a buff runs out", "A button whose buff runs out soon gets a red edge, with the "
+		.. "time left.", function() return db.consRedEdge end, set("consRedEdge"))
+	sec:Slider(L, -72, "Red edge below", 1, 15, 1, function() return db.consRedMin end, set("consRedMin"),
+		"Minutes left on the buff when the red edge starts.", 170, function(v) return v .. " min" end)
+	sec:Slider(R, -52, "Potions, explosives low below", 0, 20, 1, function() return db.consCombatMin end,
+		set("consCombatMin"), "Healing and mana potions and engineering explosives: the count on their button turns "
+		.. "red below this (all of that kind in your bags), and one chat line when you enter an instance. 0: never.", 170)
+	sec:Slider(R, -96, "Reagents low below", 1, 40, 1, function() return db.consReagentMin end, set("consReagentMin"),
+		"Your class's reagents (e.g. Symbol of Kings, Sacred Candle, Arcane Powder): one chat line when you enter an "
+		.. "instance below this count; Soul Shards below half of it.", 170)
+	local prev = sec:Button("Preview", 110, ns.ConsPreview, "The glow for 30 seconds, also outside an instance.", "play")
+	prev:SetPoint("TOPLEFT", L, -120)
+	sec:Text(L, -156, "The bar must be on (Consumables bar, below). Nothing missing: no glow.", 420)
+	-- what glows: two columns of switches
 	local rows = math.ceil(#WATCH_KINDS / 2)
-	local kinds = win:Section("conskinds", "Consumables watcher: what it looks for", rows * 28 + 12, "search")
+	local kinds = win:Section("conskinds", "Consumables: what glows or runs low", rows * 28 + 12, "search")
 	for i, k in ipairs(WATCH_KINDS) do
 		local key = "consKind" .. k[1]
 		kinds:Check(i <= rows and L or R, -8 - ((i - 1) % rows) * 28, k[2], nil, function() return db[key] end, set(key))

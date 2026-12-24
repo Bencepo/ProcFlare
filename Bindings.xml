@@ -5,6 +5,8 @@
 	</Binding>
 	<Binding name="CLICK ProcFlareConsBarDRINK:LeftButton" category="ADDONS">
 	</Binding>
+	<Binding name="CLICK ProcFlareConsBarBUFFFOOD:LeftButton" category="ADDONS">
+	</Binding>
 	<Binding name="CLICK ProcFlareConsBarCONJURED:LeftButton" category="ADDONS">
 	</Binding>
 	<Binding name="CLICK ProcFlareConsBarHEALING:LeftButton" category="ADDONS">
