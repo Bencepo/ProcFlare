@@ -1,0 +1,126 @@
+-- ProcFlare: the shared windows of BencepoUI 33 (Report a bug, What's new, settings strings and the
+-- import offer on new characters). Copyright (c) 2026 Bencepo. All rights reserved.
+local ADDON, ns = ...
+
+-- What a settings string leaves out: histories, caches, positions, debug flags and what is kept per
+-- character name (that part moves with the new-character offer).
+local NOT_SHARED = {
+	procLog = true, seen = true, consElixirSpells = true, rebuffMemory = true, consBarChars = true,
+	consProfileOf = true, rebuffImbue = true, debug = true, packPicked = true, ownSounds = true,
+	shareChars = true, minimap = true,
+}
+
+local function charKey() return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?") end
+
+local function copy(v)
+	if type(v) ~= "table" then return v end
+	local t = {}
+	for k, x in pairs(v) do t[k] = copy(x) end
+	return t
+end
+
+-- this character's own part: the consumables profile it uses and the shaman imbue choice
+local function ownPart(db, key)
+	local imbue = type(db.rebuffImbue) == "table" and db.rebuffImbue[key] or nil
+	if type(imbue) ~= "table" or next(imbue) == nil then imbue = nil end
+	local profile = type(db.consProfileOf) == "table" and db.consProfileOf[key] or nil
+	if profile == nil and imbue == nil then return nil end
+	return { profile = profile, imbue = copy(imbue) }
+end
+
+function ns.Trail(text)
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if UI and UI.Trail then UI:Trail(ADDON, text) end
+end
+
+function ns.ShareInit(db)
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if not (UI and UI.Register) then return end
+	local me, _, class = charKey(), UnitClass("player")
+	db.shareChars = type(db.shareChars) == "table" and db.shareChars or {}
+	local chars = db.shareChars
+	UI:Register(ADDON, {
+		sv = db,
+		theme = function() return (ns.win and ns.win.T) or ns.T end,
+		bugUrl = "https://github.com/Bencepo/ProcFlare/issues/new/choose",
+		site = "https://bencepo.github.io/procflare/",
+		whatsNew = ns.WhatsNew,
+		share = {
+			version = 1,
+			db = function() return db end,
+			keys = function()
+				local list = {}
+				for k, v in pairs(db) do
+					local t = type(v)
+					if type(k) == "string" and not NOT_SHARED[k] and not k:lower():find("pos") and not k:lower():find("point")
+						and (t == "boolean" or t == "number" or t == "string" or t == "table") then
+						list[#list + 1] = k
+					end
+				end
+				table.sort(list)
+				return list
+			end,
+			labels = { ccSound = "Clearcasting sound", procSound = "Proc sound", scale = "Icon size",
+				maxDuration = "Longest proc", look = "Window look", muted = "Muted procs", procOpts = "Per proc settings",
+				rebuffOn = "Rebuff: buffs checked", consProfiles = "Consumables profiles" },
+		},
+		offer = {
+			has = function() return ownPart(db, me) ~= nil end,
+			-- every character with its own part: the same class first, then the newest
+			sources = function()
+				local list = {}
+				for _, map in ipairs({ db.consProfileOf or {}, db.rebuffImbue or {} }) do
+					for key in pairs(map) do
+						if key ~= me and ownPart(db, key) then
+							local seen = false
+							for _, x in ipairs(list) do if x[1] == key then seen = true end end
+							if not seen then list[#list + 1] = { key, key } end
+						end
+					end
+				end
+				local function rank(key)
+					local c = chars[key]
+					return (c and c.class == class) and 0 or 1, -(c and tonumber(c.seen) or 0)
+				end
+				table.sort(list, function(a, b)
+					local ca, sa = rank(a[1])
+					local cb, sb = rank(b[1])
+					if ca ~= cb then return ca < cb end
+					if sa ~= sb then return sa < sb end
+					return a[1] < b[1]
+				end)
+				for _, x in ipairs(list) do
+					local c = chars[x[1]]
+					if c and c.class then x[2] = x[1] .. " (" .. (_G["LOCALIZED_CLASS_NAMES_MALE"] and _G["LOCALIZED_CLASS_NAMES_MALE"][c.class] or c.class) .. ")" end
+				end
+				return list
+			end,
+			data = function(key)
+				local p = ownPart(db, key) or {}
+				local c = chars[key]
+				-- the imbue choice only between shamans
+				if class ~= "SHAMAN" or (c and c.class ~= "SHAMAN") then p.imbue = nil end
+				return p
+			end,
+			rows = function(p)
+				local rows = {}
+				local now = ownPart(db, me) or {}
+				rows[#rows + 1] = { label = "Consumables profile", now = now.profile or "Default", new = p.profile or "Default" }
+				if p.imbue and p.imbue[16] then
+					rows[#rows + 1] = { label = "Imbue main hand", now = (now.imbue and now.imbue[16]) or "AUTO", new = p.imbue[16] }
+				end
+				return rows
+			end,
+			apply = function(p)
+				db.consProfileOf = db.consProfileOf or {}
+				if p.profile and type(db.consProfiles) == "table" and db.consProfiles[p.profile] then db.consProfileOf[me] = p.profile end
+				if p.imbue then
+					db.rebuffImbue = db.rebuffImbue or {}
+					db.rebuffImbue[me] = copy(p.imbue)
+				end
+			end,
+		},
+	})
+	-- noted after the offer looked: which class a character is and when it was last seen
+	chars[me] = { class = class, seen = time() }
+end
