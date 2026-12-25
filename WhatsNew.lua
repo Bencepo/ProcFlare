@@ -14,7 +14,7 @@ ns.WhatsNew = {
 	{ 1, "When this addon causes a Lua error, a small message says so once per error and session (never in combat); a click opens the report." },
 	{ 1, "What's new: after an update, once per version, a window lists the changes of that version. Switch \"Show after an update\" in it; the round sparkle button in the settings header opens it any time." },
 	{ 1, "Share settings: Export gives your settings as one line of text, Import takes such a line and shows each change (\"setting: now -> new\") before anything is applied. Window positions, histories and records are not part of it." },
-	{ 1, "Shared toolkit updated to BencepoUI 34." },
+	{ 1, "Shared toolkit updated to BencepoUI 35: the round buttons in the settings header (What's new, Report a bug, Website) keep at least 14 px from the logo; with a long name they move closer to the edge and get a little smaller instead of touching it, the close button takes the same size." },
 	{ 1, "Consumables tab in five pages, picked with a small switch under the tabs: Items (the tiles and the two main switches), Bar (layout, when it shows, picker position), Rotation (the potion rotation switches), Warnings (role, red edge, low counts, ready check alert and its sound) and Profiles. The tab no longer scrolls through everything, and the window opens on the page you used last." },
 	{ 1, "Consumables tab: the consumables bar and its warnings are one tab now. A tile for each kind of the bar (Food, Water, Buff food, potions, flask, elixir ... and your own slots) shows the best item in your bags (or a sample) with two switches: \"Bar\" keeps its button on the bar, \"Warn\" lets it glow or count red when something is missing. A kind left off the bar still comes up while its warning has something missing. The bar's and the warnings' main switches sit above the tiles; layout, when the bar shows, the warnings (role, red edge, low counts, Dragonbreath Chili, drinks, reagents, ready check alert) and the profiles follow in compact sections. The separate Bar tab is gone; every setting kept its value." },
 	{ 1, "Consumables bar: conjured food is on the Food button and conjured water on the Water button; the separate \"Conjured food and water\" button is gone." },
@@ -79,4 +79,4 @@ ns.WhatsNew = {
 	{ 1, "Fix: Rebuff can no longer run into a Lua error when the game hides whether a blessing on a player is yours; it then counts as yours, as when the caster is hidden." },
 	{ 1, "Fix: switching on \"Procs on the target\" or \"Other procs\" no longer alerts at once for your debuffs already on the target." },
 }
-ns.WhatsNewSum = "71e870a3"
+ns.WhatsNewSum = "922dc73e"
