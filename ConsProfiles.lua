@@ -2,8 +2,12 @@
 -- Copyright (c) 2026 Bencepo. All rights reserved.
 --
 -- Profiles for the consumables warnings and bar (#27, part 3; Ben 1a to 4a): a profile holds their
--- settings, places and colours (the keys in ns.consKeys), nothing of the proc alerts or Rebuff. Each
--- character picks one; new characters use "Default", which all of them share until they pick another.
+-- settings, places and colours (the keys in ns.consKeys), nothing of the proc alerts or Rebuff.
+-- Per character (Ben, Dec 25): every character has a profile of its own, named after it ("Name-Realm").
+-- On its first login with this version (db.consOwnMade[char] not set) a character without a mapping, or
+-- mapped to "Default" or to a profile that is gone, gets a copy of the profile it used ("Default") as its
+-- own. A character the player put on another named profile keeps it: such shared profiles still work, and
+-- the Profiles page can switch to them, copy them or go back to the character's own profile.
 -- The items chosen in the bar's picker and your own slots stay with the character (db.consBarChars).
 --
 -- The live settings stay where the warnings and the bar read them (db.cons...). The profile is loaded
@@ -41,6 +45,12 @@ local function current()
 	return db.consProfileOf[charKey()] or DEFAULT
 end
 
+local function copyProfile(from)
+	local p = {}
+	for k, v in pairs(db.consProfiles[from] or {}) do p[k] = copy(v) end
+	return p
+end
+
 -- live settings -> the profile, and back
 local function save(name)
 	local p = {}
@@ -60,17 +70,28 @@ function ns.ConsProfilesInit(saved, prefix)
 	if ns.ConsMigrate then
 		for _, p in pairs(db.consProfiles) do ns.ConsMigrate(p) end
 	end
+	db.consOwnMade = type(db.consOwnMade) == "table" and db.consOwnMade or {}
 	-- the first time: the settings as they are become "Default"
 	if not db.consProfiles[DEFAULT] then save(DEFAULT) end
+	local me = charKey()
 	local name = current()
-	if not db.consProfiles[name] then
-		name = DEFAULT
-		db.consProfileOf[charKey()] = nil
+	if not db.consProfiles[name] then name = DEFAULT end
+	-- once per character: a profile of its own, a copy of the one it used, unless it was put on a
+	-- named profile on purpose
+	if not db.consOwnMade[me] then
+		if name == DEFAULT or name == me then
+			if not db.consProfiles[me] then db.consProfiles[me] = copyProfile(name) end
+			name = me
+		end
+		db.consOwnMade[me] = true
 	end
+	db.consProfileOf[me] = name
 	load(name)
-	local f = CreateFrame("Frame")
-	f:RegisterEvent("PLAYER_LOGOUT")
-	f:SetScript("OnEvent", function() save(current()) end)
+	if not ns.consLogout then
+		ns.consLogout = CreateFrame("Frame")
+		ns.consLogout:RegisterEvent("PLAYER_LOGOUT")
+		ns.consLogout:SetScript("OnEvent", function() save(current()) end)
+	end
 end
 
 -- the defaults of the watcher and the bar fill what a loaded profile does not hold
@@ -91,7 +112,7 @@ local function switch(name)
 		return false
 	end
 	save(current())
-	db.consProfileOf[charKey()] = (name ~= DEFAULT) and name or nil
+	db.consProfileOf[charKey()] = name
 	load(name)
 	reloadDefaults()
 	apply()
@@ -107,6 +128,36 @@ local function names()
 	end)
 	return list
 end
+
+-- back to this character's own profile; made as a copy of the current one when it is missing
+local function useOwn()
+	local me = charKey()
+	if current() == me then return true end
+	if not db.consProfiles[me] then
+		save(current())
+		db.consProfiles[me] = copyProfile(current())
+	end
+	return switch(me)
+end
+
+-- The new-character offer (Share.lua): a character's own profile is copied into this character's own
+-- one; a shared named profile is used as it is.
+function ns.ConsProfileAdopt(name, owner)
+	if type(name) ~= "string" or not db or not db.consProfiles[name] then return false end
+	local me = charKey()
+	if name == owner or name == DEFAULT then
+		if InCombatLockdown() then return false end
+		save(current())
+		db.consProfiles[me] = copyProfile(name)
+		db.consProfileOf[me] = me
+		load(me)
+		reloadDefaults()
+		apply()
+		return true
+	end
+	return switch(name)
+end
+ns.ConsProfileSwitch, ns.ConsProfileOwn = switch, useOwn
 
 local function cleanName(text)
 	local name = type(text) == "string" and text:gsub("[;=|]", ""):match("^%s*(.-)%s*$") or ""
@@ -200,13 +251,17 @@ end
 ---------------------------------------------------------------- settings
 function ns.ConsProfileOptions(win, L, R)
 	local UI, T = ns.UI or (LibStub and LibStub("BencepoUI-1.0", true)), ns.T
-	local sec = win:Section("consprofiles", "Consumables profiles", 112, "layers")
+	local sec = win:Section("consprofiles", "Consumables profiles", 160, "layers")
 	sec:Dropdown(L, -6, "Profile", 200, function()
 		local items = {}
-		for _, name in ipairs(names()) do items[#items + 1] = { name, name } end
+		local me = charKey()
+		for _, name in ipairs(names()) do
+			items[#items + 1] = { name, name == me and (name .. " (own)") or name }
+		end
 		return items
 	end, current, function(name) switch(name) end,
-		"The settings of the consumables warnings and bar this character uses. Items you chose in the bar's picker "
+		"The settings of the consumables warnings and bar this character uses. Each character has its own "
+		.. "profile, named after it; pick another one to share it. Items you chose in the bar's picker "
 		.. "and your own slots stay with the character.")
 	local function ask(o)
 		if UI and UI.Confirm then UI:Confirm(T, o) end
@@ -229,21 +284,25 @@ function ns.ConsProfileOptions(win, L, R)
 	new:SetPoint("TOPLEFT", R, -8)
 	local del = sec:Button("Delete", 90, function()
 		local name = current()
-		if name == DEFAULT then
-			print((PREFIX or "ProcFlare: ") .. "\"Default\" cannot be deleted.")
+		if name == DEFAULT or name == charKey() or db.consOwnMade[name] then
+			print((PREFIX or "ProcFlare: ") .. "\"Default\" and a character's own profile cannot be deleted.")
 			return
 		end
-		ask({ title = "ProcFlare", text = "Delete the profile \"%s\"? Characters using it go back to \"Default\".",
+		ask({ title = "ProcFlare", text = "Delete the profile \"%s\"? Characters using it go back to their own profile.",
 			args = { name }, key = "procflare-profile", accept = "Delete",
 			onAccept = function()
-				if not switch(DEFAULT) then return end
+				if not useOwn() then return end
 				db.consProfiles[name] = nil
 				for char, p in pairs(db.consProfileOf) do
-					if p == name then db.consProfileOf[char] = nil end
+					if p == name then
+						-- their own profile, or a new copy of "Default" at their next login
+						if db.consProfiles[char] then db.consProfileOf[char] = char
+						else db.consProfileOf[char], db.consOwnMade[char] = nil, nil end
+					end
 				end
 				if ns.win then ns.win:Refresh() end
 			end })
-	end, "Deletes the current profile (not \"Default\").", "trash")
+	end, "Deletes the current profile (not \"Default\" and not the character's own).", "trash")
 	del:SetPoint("TOPLEFT", R + 100, -8)
 	local exp = sec:Button("Export", 110, function()
 		ask({ title = "ProcFlare", text = "Copy this line (Ctrl+C) and share it:", key = "procflare-profile",
@@ -265,5 +324,15 @@ function ns.ConsProfileOptions(win, L, R)
 			end })
 	end, "A profile someone shared with you, as a new profile.", "copy")
 	imp:SetPoint("TOPLEFT", L + 120, -56)
-	sec:Text(R, -56, "Proc alerts and Rebuff keep their own settings.", 200)
+	local own = sec:Button("Use own", 110, function() useOwn() end,
+		"Back to this character's own profile (a copy of the current one if it has none).", "reset")
+	own:SetPoint("TOPLEFT", R, -56)
+	local who = sec:Text(L, -104, "", 420)
+	local function showWho()
+		local name, me = current(), charKey()
+		who:SetText("This character: " .. me .. "  |  Profile: " .. (name == me and "own" or ("\"" .. name .. "\" (shared)")))
+	end
+	showWho()
+	if win.OnRefresh then win:OnRefresh(showWho) end
+	sec:Text(L, -128, "Proc alerts and Rebuff keep their own settings.", 420)
 end
