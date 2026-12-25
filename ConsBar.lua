@@ -1746,6 +1746,7 @@ function ns.ConsBarOptions(win, L, R)
 	vis:Text(L, -82, "Right-click a button to choose its item. Place it: Esc > Edit Mode (Snap on: it snaps to "
 		.. "your action buttons). Keys: Esc > Key Bindings > ProcFlare consumables.", 470)
 	-- the potion rotation (Ben, Dec 24): one switch per kind that can rotate
+	if ns.ConsPage then ns.ConsPage("rotate") end -- its own page (Ben, Dec 25)
 	local rs = win:Section("consrotate", "Potion rotation", 116, "refresh")
 	for i, k in ipairs(Rot.KINDS) do
 		local kind, key = k[1], "consBarRotate" .. k[1]

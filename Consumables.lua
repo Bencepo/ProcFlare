@@ -641,15 +641,16 @@ function ns.ConsDebug()
 	if ns.ConsBarDebug then ns.ConsBarDebug() end
 end
 
--- Settings, all in the Consumables tab (Ben's option A, Dec 2026), on four pages (pages, BencepoUI 34,
+-- Settings, all in the Consumables tab (Ben's option A, Dec 2026), on five pages (pages, BencepoUI 34,
 -- Dec 24): Items (the tiles, one per kind of the bar, with its "Bar" and "Warn" switches, and the two main
--- switches), Bar (its layout, when it shows, the picker, the potion rotation), Warnings, Profiles.
+-- switches), Bar (its layout, when it shows, the picker), Rotation (Ben, Dec 25), Warnings, Profiles.
 function ns.ConsOptions(win, L, R, pages)
 	-- the sections made next go into this page (win:Section follows the tab's page)
 	local function page(key)
 		local p = pages and pages[key]
 		if p and p.tab and p.tab.Page then p.tab:Page(key) end
 	end
+	ns.ConsPage = page -- ConsBar.lua puts the potion rotation on its own page
 	page("items")
 	if ns.ConsBarGrid then ns.ConsBarGrid(win, L, R) end
 	page("bar")
