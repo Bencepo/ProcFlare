@@ -1533,6 +1533,12 @@ local function buildWindow()
 		if type(db.uiPage) ~= "table" then db.uiPage = {} end
 		db.uiPage.cons = db.uiPage.cons or "bar"
 	end
+	-- menu audit (Dec 25): Sounds became a page of Alerts
+	if db.uiTab == "sounds" then
+		db.uiTab = "alerts"
+		if type(db.uiPage) ~= "table" then db.uiPage = {} end
+		db.uiPage.alerts = "sounds"
+	end
 	-- colours of the logo family with ProcFlare's blue; the player's style (Appearance) on top
 	win = UI:CreateWindow({ solid = true,
 		name = "ProcFlareOptionsFrame", title = ADDON, addon = ADDON, width = 520, height = 400,
@@ -1543,10 +1549,11 @@ local function buildWindow()
 	})
 	-- tabs (BencepoUI 33), in this order; the sections below pick their tab with win:Tab(key)
 	for _, t in ipairs({ { "alerts", "Alerts", "bell" }, { "procs", "Procs", "list" }, { "rebuff", "Rebuff", "refresh" },
-		{ "cons", "Consumables", "bag" }, { "sounds", "Sounds", "sound" }, { "look", "Look", "palette" } }) do
+		{ "cons", "Consumables", "bag" }, { "look", "Look", "palette" } }) do
 		win:Tab(t[1], t[2], t[3])
 	end
-	win:Tab("alerts")
+	-- the alerts and their sounds side by side: two pages of one tab (menu audit, Dec 25)
+	local alertPages = win:Tab("alerts"):SubTabs({ { "alerts", "Alerts", "bell" }, { "sounds", "Sounds", "sound" } })
 	local function opt(key, onChange)
 		return function() return db[key] end, function(v)
 			db[key] = v
@@ -1556,7 +1563,7 @@ local function buildWindow()
 	local L, R = 16, 270
 
 	-- always visible: what you do most
-	local top = win:Banner(86)
+	local top = alertPages.alerts:Banner(86)
 	local _, tiles = top:Tiles(0, 0, 496, 4, {
 		{ "play", "Preview", preview, HAS_BIG and "Shows " .. BIG_PROC.label .. " and a weapon proc for 6 seconds, with sounds."
 			or "Shows a weapon proc for 6 seconds, with its sound." },
@@ -1571,9 +1578,9 @@ local function buildWindow()
 
 	-- collapsible sections, all closed at first
 	-- the big proc's options only for the classes that have one (BIG): without them the left rows move
-	-- up two places and the sliders one (under the right column's three rows)
+	-- up two places and the sliders two (under the right column's two rows)
 	local up = HAS_BIG and 0 or 48
-	local sec = win:Section("alerts", "Alerts", HAS_BIG and 146 or 122, "bell")
+	local sec = alertPages.alerts:Section("alerts", "Alerts", HAS_BIG and 146 or 98, "bell")
 	if HAS_BIG then
 		sec:Check(L, -8, BIG_PROC.label .. " alert", "Big pulsing icon while " .. BIG_PROC.label
 			.. " is up (Clearcasting for druids, mages and shamans, Shadow Trance from Nightfall for warlocks).",
@@ -1586,11 +1593,10 @@ local function buildWindow()
 	sec:Check(R, -8, "Only my own procs", "Ignore short buffs other players put on you.", opt("onlyMine"))
 	sec:Check(R, -32, "Reactive abilities", "Overpower and Revenge (warrior), Riposte (rogue), Mongoose Bite and Counterattack (hunter): "
 		.. "shown for the few seconds after a dodge, parry or block opens them. Only your class's ones. Works without \"Other procs\".", opt("reactive", function() pcall(scan, false, false, true) end))
-	sec:Check(R, -56, "Minimap button", "Show the ProcFlare button at the minimap.", opt("showMinimap", applyMinimap))
-	sec:Slider(L, -108 + (HAS_BIG and 0 or 24), "Longest proc", 5, 120, 5, function() return db.maxDuration end,
+	sec:Slider(L, -108 + up, "Longest proc", 5, 120, 5, function() return db.maxDuration end,
 		function(v) db.maxDuration = v end, "Buffs up to this many seconds count as procs.", 170,
 		function(v) return v .. " s" end)
-	sec:Slider(R, -108 + (HAS_BIG and 0 or 24), "Size", 50, 200, 10, function() return db.scale end,
+	sec:Slider(R, -108 + up, "Size", 50, 200, 10, function() return db.scale end,
 		function(v) db.scale = v; layout() end, "Size of the icons in percent.", 170,
 		function(v) return v .. " %" end)
 
@@ -1609,8 +1615,7 @@ local function buildWindow()
 	-- without a big proc: no Clearcasting sound; the proc sound moves up, the volume beside the channel,
 	-- and changes play the proc sound
 	local function testSound() return HAS_BIG and db.ccSound or db.procSound end
-	win:Tab("sounds")
-	sec = win:Section("sound", "Sound", HAS_BIG and 140 or 96, "sound")
+	sec = alertPages.sounds:Section("sound", "Sound", HAS_BIG and 140 or 96, "sound")
 	sec:Dropdown(L, -6, "Sound pack", 220, packItems, function() return db.pack or 1 end, function(v)
 		local p = PACKS[v]
 		if not p then return end
@@ -1669,7 +1674,7 @@ local function buildWindow()
 		"A proc you have had on this class (the Seen procs list). Its settings below are saved for this class.",
 		"No procs seen yet")
 	sec:Dropdown(R, -6, "Sound", 220, function()
-		local items = { { "default", "Proc sound (Sound section)" } }
+		local items = { { "default", "Proc sound (Alerts > Sounds)" } }
 		for _, it in ipairs(soundItems()) do items[#items + 1] = it end
 		return items
 	end, function()
@@ -1698,7 +1703,7 @@ local function buildWindow()
 	end, "Back to the proc sound, 100 % and the small icon.")
 	back:SetPoint("TOPLEFT", L + 124, -96)
 
-	win:Tab("alerts")
+	-- the proc counter with the other settings of single procs (menu audit)
 	sec = win:Section("counter", "Proc counter", 64, "chart")
 	sec:Check(L, -8, "Show proc counter", "Small window that counts each proc in this fight and in the last fight. Drag it to move it.",
 		opt("counter", function() drawCounter() end))
@@ -1717,7 +1722,7 @@ local function buildWindow()
 	if ns.ConsOptions then ns.ConsOptions(win, L, R, consPages) end
 
 	win:Tab("look")
-	sec = win:Section("style", "Appearance", 56, "palette")
+	sec = win:Section("style", "Window", 56, "palette")
 	sec:Dropdown(L, -6, "Style", 200, UI:StyleChoices(true), function() return db.style or "logo" end, function(v)
 		if v == (db.style or "logo") then return end
 		db.style = v
@@ -1725,11 +1730,14 @@ local function buildWindow()
 	end, "Colours of ProcFlare's windows, alerts and counter. Blizzard keeps the game's look for the alerts. Applies after reloading the interface.")
 	sec:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
 	sec:WindowLook(UI:Look(db))
+	-- the minimap switch sits here in every Bencepo addon (menu audit, Dec 25)
+	sec = win:Section("general", "General", 32, "gear")
+	sec:Check(L, -8, "Minimap button", "Show the ProcFlare button at the minimap.", opt("showMinimap", applyMinimap))
 	-- the import offer on new characters (BencepoUI 33); Export and Import sit in the footer
-	sec = win:Section("sharing", "New characters", 32, "users")
+	sec = win:Section("sharing", "Share settings", 32, "users")
 	sec:OfferCheck(L, -8)
-	win:Footer({ actions = { { "Move icons", function() setMoving(not moving) end,
-		"Drag the icons where you want them.", "move" }, { "Preview", preview, "Shows the alerts for 6 seconds.", "play", primary = true } } })
+	-- Preview and Move icons are tiles on the Alerts page; the footer keeps Export and Import only
+	win:Footer()
 	win:SelectTab((db.uiTab) or "alerts")
 end
 

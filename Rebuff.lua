@@ -1265,10 +1265,11 @@ function ns.RebuffOptions(window, L, R)
 		row = row - 24
 	end
 	-- shows the icon (also with nothing missing) to drag it, together with the proc icons
-	local move = win:Button("Move icon", 130, function() if ns.ToggleMove then ns.ToggleMove() end end,
-		"Shows the rebuff icon (with \"Rebuff icon\" on) and the proc icons so you can drag them, also when no buff is missing. Out of combat only.")
+	-- the same move mode as the "Move icons" tile on the Alerts page, so it has the same name (menu audit)
+	local move = win:Button("Move icons", 130, function() if ns.ToggleMove then ns.ToggleMove() end end,
+		"Moves every ProcFlare frame, like the tile on the Alerts page: the rebuff icon (with \"Rebuff icon\" on, also when no buff is missing), the proc icons and the consumables bar. Out of combat only.")
 	move:SetPoint("TOPLEFT", L, row - 6)
-	window:OnRefresh(function() move:SetText(moveMode and "Done moving" or "Move icon") end)
+	window:OnRefresh(function() move:SetText(moveMode and "Done moving" or "Move icons") end)
 	win:Text(L, row - 40, "Key: Key Bindings > ProcFlare. Macro: /click " .. BUTTON .. ". Shift-drag the icon to move it.", 488)
 	win.h = -(row - 64)
 	win:Relayout()
