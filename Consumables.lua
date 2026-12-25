@@ -20,6 +20,7 @@ local ipairs, pairs, pcall, tonumber, tostring, type, wipe = ipairs, pairs, pcal
 local tsort = table.sort
 local GetTime = GetTime
 local issecret = ns.issecret
+local Kind = ns.ConsKind
 local function readable(v) return not issecret(v) and v ~= nil end
 
 local _, CLASS = UnitClass("player")
@@ -65,15 +66,6 @@ for _, school in ipairs(SCHOOLS[CLASS] or {}) do ROLE_STATS.CASTER["SP_" .. scho
 -- Retribution and Protection paladins deal much of their damage and threat as Holy (Elixir of Holy Power)
 if CLASS == "PALADIN" then ROLE_STATS.MELEE.SP_HOLY, ROLE_STATS.TANK.SP_HOLY = true, true end
 
--- Words in a description and the stat they stand for; the first match of a word wins.
-local STAT_WORDS = {
-	{ "agility", "AGI" }, { "strength", "STR" }, { "stamina", "STA" }, { "intellect", "INT" },
-	{ "spirit", "SPI" }, { "attack power", "AP" }, { "armor", "ARMOR" }, { "defense", "DEF" },
-	{ "mana every 5", "MP5" }, { "mana per 5", "MP5" }, { "mana regeneration", "MP5" },
-	{ "health every 5", "HP5" }, { "health per 5", "HP5" }, { "maximum health", "HP" },
-	{ "chance to hit", "HIT" }, { "hit chance", "HIT" }, { "weapon damage", "WDMG" },
-}
-
 -- Which of your class's spells use which reagent (item id, any rank of the spell known).
 -- Item and spell ids: Wowhead Classic; ProcFlare shows the item's name from the game (/pfl cons).
 local REAGENTS = {
@@ -84,9 +76,6 @@ local REAGENTS = {
 	SHAMAN = { { item = 17030, spells = { 20608 } } },                                       -- Ankh: Reincarnation
 	WARLOCK = { { item = 6265, spells = { 697, 693, 6201 }, half = true } },                -- Soul Shard: Voidwalker, Soulstone, Healthstone
 }
--- Food and drink extras that stack on top of a Well Fed food (Forever): Dragonbreath Chili and alcohol.
-local CHILI = { [12217] = true }
-local ALCOHOL = { [21151] = true, [18269] = true, [18284] = true } -- Rumsey Rum Black Label, Gordok Green Grog, Kreeg's Stout Beatdown
 -- Names of the food buffs (Forever adds Nutritious Food and Drink next to Well Fed).
 local FED_NAMES = { ["Well Fed"] = true, ["Nutritious Food"] = true, ["Nutritious Drink"] = true }
 -- the weapon types for weightstones (blunt) and sharpening stones (the rest)
@@ -127,8 +116,8 @@ local function usable(id, bag, slot)
 	return true
 end
 
--- What a spell does, from its description: { stats = { KEY = true }, minutes = n, text = lower case }.
--- Spell texts load on demand: an empty one asks the game and is tried again later.
+-- What a spell does, from its description (ConsKind.lua, Kind.Parse): { stats = { KEY = true }, minutes = n,
+-- text = lower case }. Spell texts load on demand: an empty one asks the game and is tried again later.
 local spellCache = {}
 local waiting = false
 local function effectOf(spellId)
@@ -141,34 +130,7 @@ local function effectOf(spellId)
 		waiting = true
 		return nil
 	end
-	local d = desc:lower()
-	local stats = {}
-	for _, w in ipairs(STAT_WORDS) do
-		if d:find(w[1], 1, true) then stats[w[2]] = true end
-	end
-	if d:find("critical", 1, true) then stats[d:find("spell", 1, true) and "SPELLCRIT" or "CRIT"] = true end
-	if d:find("healing", 1, true) then stats.HEAL = true end
-	-- a school's spell damage (Shadow Power) is its own stat; all schools (Greater Arcane Elixir) another
-	local school
-	for _, sc in ipairs({ "arcane", "fire", "frost", "shadow", "nature", "holy" }) do
-		if d:find(sc .. " spell", 1, true) or d:find(sc .. " damage", 1, true) then
-			stats["SP_" .. sc:upper()], school = true, true
-		end
-	end
-	if not school and (d:find("spell damage", 1, true) or d:find("magical spells", 1, true)) then stats.SP = true end
-	-- "all attributes" (Mark of the Wild) and percentages (Kings) block no single elixir
-	if d:find("all attributes", 1, true) or d:find("all stats", 1, true) then
-		for _, k in ipairs({ "AGI", "STR", "STA", "INT", "SPI" }) do stats[k] = nil end
-	end
-	local minutes
-	local n, unit = d:match("for (%d+) (%a+)")
-	n = tonumber(n)
-	if n and unit then
-		if unit:find("^hr") or unit:find("^hour") then minutes = n * 60
-		elseif unit:find("^min") then minutes = n
-		elseif unit:find("^sec") then minutes = n / 60 end
-	end
-	e = { stats = stats, minutes = minutes, text = d }
+	e = Kind.Parse(desc)
 	spellCache[spellId] = e
 	return e
 end
@@ -204,36 +166,11 @@ end
 local bagItems = {}   -- item id -> { id, spell, kind, effect, level }
 local ownSpells = {}  -- use spell id of an item in the bags -> its entry
 
--- The kind of a consumable: FLASK, ELIXIR (also Juju, long potions), SCROLL, FOOD, CHILI, ALCOHOL,
--- WEAPON (oil, stone), HEALPOT and MANAPOT (instant restore, not Healthstones), BOMB (engineering
--- explosives), or nil for anything else (plain food and drink, bandages, poisons ...).
+-- The kind of a consumable for the warnings (ConsKind.lua, Kind.Watch): FLASK, ELIXIR, SCROLL, FOOD, CHILI,
+-- ALCOHOL, WEAPON, HEALPOT, MANAPOT, BOMB, or nil.
 local function kindOf(id, e)
-	local name = itemName(id)
 	local _, _, _, _, _, classId, subId = getItemInfoInstant(id)
-	if CHILI[id] then return "CHILI" end
-	if ALCOHOL[id] then return "ALCOHOL" end
-	local t = e.text
-	if t:find("well fed", 1, true) then return "FOOD" end
-	if t:find("poison", 1, true) then return nil end
-	-- protection potions ("Absorbs 1950 to 3250 fire damage") are no spell damage elixirs
-	if t:find("absorbs %d+ to %d+") then return nil end
-	-- instant restores: "Restores 1050 to 1750 health." Food, drink and bandages work "over" seconds.
-	if t:find("restores %d+ to %d+ health") and not t:find(" over ", 1, true) then return "HEALPOT" end
-	if t:find("restores %d+ to %d+ mana") and not t:find(" over ", 1, true) then return "MANAPOT" end
-	-- explosives: Trade Goods > Explosives, or a use that damages enemies in an area
-	if (classId == 7 and subId == 2) or (not e.minutes and t:find("damage", 1, true) and (t:find("radius", 1, true)
-		or t:find("enemies", 1, true))) then
-		return "BOMB"
-	end
-	if (classId == 0 and subId == 6) or (t:find("weapon", 1, true) and (t:find("appl", 1, true) or t:find("sharp", 1, true)
-		or t:find("blunt", 1, true) or t:find("weapon damage", 1, true) or t:find("melee weapon", 1, true))) then
-		return "WEAPON"
-	end
-	if not next(e.stats) then return nil end
-	if (classId == 0 and subId == 3) or name:find("Flask", 1, true) then return "FLASK" end
-	if (classId == 0 and subId == 4) or name:find("^Scroll") then return "SCROLL" end
-	if e.minutes and e.minutes >= 10 then return "ELIXIR" end
-	return nil
+	return Kind.Watch(id, e, classId, subId, itemName(id))
 end
 
 -- What the bar (ConsBar.lua) shares with the watcher.
