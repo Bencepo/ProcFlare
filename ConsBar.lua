@@ -107,10 +107,9 @@ for _, k in ipairs(KINDS) do
 		_G["BINDING_NAME_" .. bindName(k[1])] = k[2]
 	end
 end
--- the warnings' kinds (Consumables.lua) and the bar's: Well Fed food, Dragonbreath Chili and drinks such
--- as rum are buff food (Ben, 2a and the split of Food / Water / Buff food)
-local FROM_WATCHER = { FLASK = "FLASK", ELIXIR = "ELIXIR", SCROLL = "SCROLL", FOOD = "BUFFFOOD", CHILI = "BUFFFOOD",
-	ALCOHOL = "BUFFFOOD", WEAPON = "WEAPON", HEALPOT = "HEALING", MANAPOT = "MANA", BOMB = "EXPLOSIVE" }
+-- the warnings' kinds (Consumables.lua) and the bar's (ConsKind.lua)
+local Kind = ns.ConsKind
+local FROM_WATCHER = Kind.FROM_WATCHER
 -- low stock: the bar's kind and the switch of the warnings it follows (consKind<KEY>)
 local LOW_KIND = { HEALING = "HEALPOT", MANA = "MANAPOT", EXPLOSIVE = "BOMB" }
 local RED = { 1, 0.25, 0.2 }
@@ -131,23 +130,9 @@ local function charData()
 end
 
 ---------------------------------------------------------------- reading the bags
--- The kind of an item on the bar, from its use spell's description (lower case), item class and name.
+-- The kind of an item on the bar (ConsKind.lua, Kind.Bar): by what the item is and what its use does.
 local function kindOf(id, e, classId, subId, name)
-	local t = e.text
-	if t:find("returns you to", 1, true) then return "HEARTH" end
-	if t:find("restores %d+ life") or name:find("Healthstone", 1, true) then return "HEALTHSTONE" end
-	if t:find("at the cost of", 1, true) and t:find("mana", 1, true) then return "RUNE" end
-	if t:find("absorbs %d+ to %d+") then return "PROTECTION" end
-	if name:find("^Juju") then return "JUJU" end
-	if (classId == 0 and subId == 7) or t:find("heals %d+ damage over") then return "BANDAGE" end
-	-- conjured food goes with Food, conjured water with Water (Ben, Dec 2026): no kind of its own
-	local w = FROM_WATCHER[C.kindOf(id, e) or ""]
-	if w then return w end
-	if t:find("restores %d+ health over") or t:find("restores %d+ health and %d+ mana over") then return "FOOD" end
-	if t:find("restores %d+ mana over") then return "DRINK" end
-	if classId == 12 then return "QUEST" end
-	if classId == 0 and not t:find("poison", 1, true) then return "POTION" end
-	return nil
+	return Kind.Bar(id, e, classId, subId, name)
 end
 
 local items = {}   -- item id -> { id, spell, kind, effect, level }
