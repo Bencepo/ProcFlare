@@ -6,7 +6,7 @@ local ADDON, ns = ...
 -- character name (that part moves with the new-character offer).
 local NOT_SHARED = {
 	procLog = true, seen = true, consElixirSpells = true, rebuffMemory = true, consBarChars = true,
-	consProfileOf = true, rebuffImbue = true, debug = true, packPicked = true, ownSounds = true,
+	consProfileOf = true, consOwnMade = true, rebuffImbue = true, debug = true, packPicked = true, ownSounds = true,
 	shareChars = true, minimap = true,
 }
 
@@ -19,7 +19,8 @@ local function copy(v)
 	return t
 end
 
--- this character's own part: the consumables profile it uses and the shaman imbue choice
+-- this character's own part: the consumables profile it uses (its own one carries its name) and the
+-- shaman imbue choice
 local function ownPart(db, key)
 	local imbue = type(db.rebuffImbue) == "table" and db.rebuffImbue[key] or nil
 	if type(imbue) ~= "table" or next(imbue) == nil then imbue = nil end
@@ -97,6 +98,7 @@ function ns.ShareInit(db)
 			end,
 			data = function(key)
 				local p = ownPart(db, key) or {}
+				p.owner = key
 				local c = chars[key]
 				-- the imbue choice only between shamans
 				if class ~= "SHAMAN" or (c and c.class ~= "SHAMAN") then p.imbue = nil end
@@ -105,15 +107,19 @@ function ns.ShareInit(db)
 			rows = function(p)
 				local rows = {}
 				local now = ownPart(db, me) or {}
-				rows[#rows + 1] = { label = "Consumables profile", now = now.profile or "Default", new = p.profile or "Default" }
+				-- a character's own profile is copied (ConsProfileAdopt), a shared one is used as it is
+				local new = p.profile or "Default"
+				if new == p.owner or new == "Default" then new = "copy of " .. new end
+				rows[#rows + 1] = { label = "Consumables profile", now = now.profile or "Default", new = new }
 				if p.imbue and p.imbue[16] then
 					rows[#rows + 1] = { label = "Imbue main hand", now = (now.imbue and now.imbue[16]) or "AUTO", new = p.imbue[16] }
 				end
 				return rows
 			end,
 			apply = function(p)
-				db.consProfileOf = db.consProfileOf or {}
-				if p.profile and type(db.consProfiles) == "table" and db.consProfiles[p.profile] then db.consProfileOf[me] = p.profile end
+				-- through ConsProfiles.lua: the live settings are saved and loaded with the mapping, so the
+				-- reload does not write this character's settings into the other one's profile
+				if p.profile and ns.ConsProfileAdopt then ns.ConsProfileAdopt(p.profile, p.owner) end
 				if p.imbue then
 					db.rebuffImbue = db.rebuffImbue or {}
 					db.rebuffImbue[me] = copy(p.imbue)
