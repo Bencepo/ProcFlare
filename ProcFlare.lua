@@ -1710,10 +1710,10 @@ local function buildWindow()
 	-- rebuff icon (Rebuff.lua)
 	win:Tab("rebuff")
 	if ns.RebuffOptions then ns.RebuffOptions(win, L, R) end
-	-- consumables: one tab in four pages (BencepoUI 34, Ben's design A, Dec 24): the tiles, the bar,
+	-- consumables: one tab in five pages (BencepoUI 34, Ben's design A, Dec 24; Rotation its own page, Dec 25): the tiles, the bar, the rotation,
 	-- the warnings and the profiles (Consumables.lua, ConsBar.lua, ConsProfiles.lua)
 	local consPages = win:Tab("cons"):SubTabs({ { "items", "Items", "bag" }, { "bar", "Bar", "grid" },
-		{ "warn", "Warnings", "bell" }, { "profiles", "Profiles", "layers" } })
+		{ "rotate", "Rotation", "refresh" }, { "warn", "Warnings", "bell" }, { "profiles", "Profiles", "layers" } })
 	if ns.ConsOptions then ns.ConsOptions(win, L, R, consPages) end
 
 	win:Tab("look")
