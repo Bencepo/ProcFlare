@@ -728,7 +728,7 @@ function ns.ConsOptions(win, L, R, pages)
 	if UI then
 		sec:Dropdown(R, -178, "Alert sound", 200, UI:SoundChoices(), function() return db.consAlertSound end,
 			function(v) db.consAlertSound = v; UI:PlaySound(v, "RAID_WARNING", db.channel or "SFX") end,
-			"The sound of the ready check alert. Uses the sound channel of the Sound section.")
+			"The sound of the ready check alert. Uses the sound channel set under Alerts > Sounds.")
 	end
 	local test = sec:Button("Test alert", 110, ns.ConsAlertTest, "The alert as a ready check shows it: what is "
 		.. "missing now, else a sample line.", "play")
