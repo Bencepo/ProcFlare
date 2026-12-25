@@ -131,8 +131,15 @@ end
 
 ---------------------------------------------------------------- reading the bags
 -- The kind of an item on the bar (ConsKind.lua, Kind.Bar): by what the item is and what its use does.
+-- Kept per item (the use spell's text is cached as well): kinds are only worked out again for items
+-- whose name had not loaded yet.
+local kindCache = {}
 local function kindOf(id, e, classId, subId, name)
-	return Kind.Bar(id, e, classId, subId, name)
+	local k = kindCache[id]
+	if k ~= nil then return k or nil end
+	k = Kind.Bar(id, e, classId, subId, name)
+	if C_Item.GetItemNameByID and C_Item.GetItemNameByID(id) then kindCache[id] = k or false end
+	return k
 end
 
 local items = {}   -- item id -> { id, spell, kind, effect, level }
@@ -1385,6 +1392,11 @@ end
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event, unit)
 	if not (db and db.consBar) then return end
+	-- the game sends this all the time, for every addon's spells: only the spell texts the bar waits for
+	-- rebuild (Dec 25, SpikeSpotter: a rebuild on each of them)
+	if event == "SPELL_DATA_LOAD_RESULT" then
+		if not (ns.ConsWaitsFor and ns.ConsWaitsFor(unit)) then return end
+	end
 	if event == "PLAYER_REGEN_DISABLED" then
 		-- fires right before the lock: the picker's secure buttons can still be hidden
 		closePicker()

@@ -65,6 +65,7 @@ ns.WhatsNew = {
 	{ 1, "Shared toolkit updated to BencepoUI 25 (the header gradient in the other Bencepo addons' windows); no visible change here." },
 	{ 1, "Shared toolkit updated to BencepoUI 26 (the auction house close button of VendorFloor and TransmogSweep without its ring); no visible change here." },
 	{ "h", "Fixes" },
+	{ 1, "Consumables: short stutters (up to 80 ms) with the consumables bar on. The game reports loaded spell data all the time, for every addon, and each report rebuilt the bar, reading the tooltip of every consumable in your bags twice. Now only the spell texts ProcFlare waits for rebuild the bar, and each item's tooltip is read once (again after a level up, a new skill or spell, or a reputation change)." },
 	{ 1, "Consumables bar: Really Sticky Glue, the Basic Campfire Kit and other items that work on a target or place an object no longer show up as \"Other potion\". An item now goes by what it is and what it does: potions and elixirs by their item type, other consumables only with a buff on yourself (a stat, an absorb or a regeneration); trade goods and engineering items never. Elixirs are on the Elixir button and count for the elixir warning even when their description gives no duration." },
 	{ 1, "Consumables bar (#27): a missing flask, elixir or Well Fed food with none of it in your bags now shows as an empty button with the item's icon greyed out, glowing, \"None in your bags.\" in the tooltip, so you see what to buy. Only when it is really missing: no empty Elixir button while an elixir is up, no empty Flask button below level 50. The preview shows a sample empty Flask button when nothing is missing, and the ready check alert names these too." },
 	{ 1, "Consumables bar (#27): with Edit Mode's Snap on, the bar now lines up with the action buttons' own edges, level at the top and with no gap at the side, not a few pixels off (the game's action bar frames are a little larger than their buttons). Also with Bartender and Dominos buttons. Button size and spacing sit on whole screen pixels at any UI scale, and the move-mode box is exactly the size of the buttons, with its label above it. In move mode and in Edit Mode alike." },
@@ -78,4 +79,4 @@ ns.WhatsNew = {
 	{ 1, "Fix: Rebuff can no longer run into a Lua error when the game hides whether a blessing on a player is yours; it then counts as yours, as when the caster is hidden." },
 	{ 1, "Fix: switching on \"Procs on the target\" or \"Other procs\" no longer alerts at once for your debuffs already on the target." },
 }
-ns.WhatsNewSum = "e2dee1b5"
+ns.WhatsNewSum = "71e870a3"
