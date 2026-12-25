@@ -641,11 +641,20 @@ function ns.ConsDebug()
 	if ns.ConsBarDebug then ns.ConsBarDebug() end
 end
 
--- Settings, all in the Consumables tab (Ben's option A, Dec 2026): the tiles (one per kind of the bar,
--- with its "Bar" and "Warn" switches), the bar's layout and when it shows, the warnings, the profiles.
-function ns.ConsOptions(win, L, R)
+-- Settings, all in the Consumables tab (Ben's option A, Dec 2026), on four pages (pages, BencepoUI 34,
+-- Dec 24): Items (the tiles, one per kind of the bar, with its "Bar" and "Warn" switches, and the two main
+-- switches), Bar (its layout, when it shows, the picker, the potion rotation), Warnings, Profiles.
+function ns.ConsOptions(win, L, R, pages)
+	-- the sections made next go into this page (win:Section follows the tab's page)
+	local function page(key)
+		local p = pages and pages[key]
+		if p and p.tab and p.tab.Page then p.tab:Page(key) end
+	end
+	page("items")
 	if ns.ConsBarGrid then ns.ConsBarGrid(win, L, R) end
+	page("bar")
 	if ns.ConsBarOptions then ns.ConsBarOptions(win, L, R) end
+	page("warn")
 	local sec = win:Section("consumables", "Warnings", 242, "bell")
 	local function set(key) return function(v) db[key] = v; update() end end
 	sec:Dropdown(L, -6, "Role", 200, { { "auto", "Automatic (group role, talents)" }, { "TANK", "Tank" }, { "HEALER", "Healer" },
@@ -685,5 +694,6 @@ function ns.ConsOptions(win, L, R)
 	local test = sec:Button("Test alert", 110, ns.ConsAlertTest, "The alert as a ready check shows it: what is "
 		.. "missing now, else a sample line.", "play")
 	test:SetPoint("TOPLEFT", L, -212)
+	page("profiles")
 	if ns.ConsProfileOptions then ns.ConsProfileOptions(win, L, R) end
 end

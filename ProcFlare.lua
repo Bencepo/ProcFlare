@@ -1527,8 +1527,12 @@ end
 local win
 local function buildWindow()
 	local UI = _G.LibStub("BencepoUI-1.0")
-	-- the Bar tab went into Consumables (Dec 2026, Ben's option A: one tab)
-	if db.uiTab == "bar" then db.uiTab = "cons" end
+	-- the Bar tab went into Consumables (Dec 2026, Ben's option A: one tab), now its Bar page
+	if db.uiTab == "bar" then
+		db.uiTab = "cons"
+		if type(db.uiPage) ~= "table" then db.uiPage = {} end
+		db.uiPage.cons = db.uiPage.cons or "bar"
+	end
 	-- colours of the logo family with ProcFlare's blue; the player's style (Appearance) on top
 	win = UI:CreateWindow({ solid = true,
 		name = "ProcFlareOptionsFrame", title = ADDON, addon = ADDON, width = 520, height = 400,
@@ -1706,9 +1710,11 @@ local function buildWindow()
 	-- rebuff icon (Rebuff.lua)
 	win:Tab("rebuff")
 	if ns.RebuffOptions then ns.RebuffOptions(win, L, R) end
-	-- consumables: tiles, bar, warnings and profiles in one tab (Consumables.lua, ConsBar.lua)
-	win:Tab("cons")
-	if ns.ConsOptions then ns.ConsOptions(win, L, R) end
+	-- consumables: one tab in four pages (BencepoUI 34, Ben's design A, Dec 24): the tiles, the bar,
+	-- the warnings and the profiles (Consumables.lua, ConsBar.lua, ConsProfiles.lua)
+	local consPages = win:Tab("cons"):SubTabs({ { "items", "Items", "bag" }, { "bar", "Bar", "grid" },
+		{ "warn", "Warnings", "bell" }, { "profiles", "Profiles", "layers" } })
+	if ns.ConsOptions then ns.ConsOptions(win, L, R, consPages) end
 
 	win:Tab("look")
 	sec = win:Section("style", "Appearance", 56, "palette")

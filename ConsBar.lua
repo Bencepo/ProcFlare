@@ -1534,11 +1534,11 @@ local WARN_TIP = {
 	FLASK = "Glows in a dungeon or raid when you have no flask on.",
 	ELIXIR = "Glows when an elixir your role wants is missing (one per stat, none for a stat a class buff gives).",
 	SCROLL = "Glows when a scroll your role wants is missing.",
-	BUFFFOOD = "Glows when you are not Well Fed. Dragonbreath Chili and drinks: Warnings, below.",
+	BUFFFOOD = "Glows when you are not Well Fed. Dragonbreath Chili and drinks: the Warnings page.",
 	WEAPON = "Glows when your main hand has no weapon oil or stone.",
-	HEALING = "Red count below the limit in Warnings, and one chat line when you enter an instance.",
-	MANA = "Red count below the limit in Warnings, and one chat line when you enter an instance.",
-	EXPLOSIVE = "Red count below the limit in Warnings, and one chat line when you enter an instance.",
+	HEALING = "Red count below the limit on the Warnings page, and one chat line when you enter an instance.",
+	MANA = "Red count below the limit on the Warnings page, and one chat line when you enter an instance.",
+	EXPLOSIVE = "Red count below the limit on the Warnings page, and one chat line when you enter an instance.",
 }
 local TILE_GAP = 6
 local TILE_BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 }
@@ -1546,7 +1546,7 @@ local TILE_BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Int
 -- Settings: the tiles, one per kind, with the bar's and the warnings' main switches above them.
 function ns.ConsBarGrid(win, L, R)
 	local UI = LibStub and LibStub("BencepoUI-1.0", true)
-	local sec = win:Section("constiles", "Consumables", 40, "bag")
+	local sec = win:Section("constiles", "Items on the bar", 40, "bag")
 	local width = (sec:GetWidth() or 0) > 0 and sec:GetWidth() or 520
 	local inner = width - 2 * L
 	-- four columns where the width allows, at least two
@@ -1663,24 +1663,9 @@ function ns.ConsBarGrid(win, L, R)
 	end)
 end
 
--- Settings: two sections of ProcFlare's window, the bar's layout and when it shows. The bar's main
--- switch is above the tiles (ns.ConsBarGrid).
+-- Settings: the Bar page of ProcFlare's Consumables tab: the bar's layout (with the picker's place), when
+-- it shows, the potion rotation. The bar's main switch is above the tiles (ns.ConsBarGrid, Items page).
 function ns.ConsBarOptions(win, L, R)
-	-- the potion rotation (Ben, Dec 24): one switch per kind that can rotate
-	local rs = win:Section("consrotate", "Potion rotation", 116, "refresh")
-	for i, k in ipairs(Rot.KINDS) do
-		local kind, key = k[1], "consBarRotate" .. k[1]
-		rs:Check(i % 2 == 1 and L or R, -6 - floor((i - 1) / 2) * 24, "Rotate: " .. KIND_NAME[kind],
-			"The button shows the strongest " .. KIND_NAME[kind]:lower() .. " in your bags whose buff is not up yet, "
-			.. "then the next one. One already up, or covered by a stronger buff of the same kind (same stat, same "
-			.. "school), is skipped; with all of them up it shows the one that runs out first, dimmed. In combat it "
-			.. "waits for the end of the fight (a check marks a buff that is up). A pinned item stops it.",
-			function() return db[key] and true or false end, function(v)
-				db[key] = v
-				rebuild()
-			end)
-	end
-	rs:Text(L, -80, "Off: the button keeps the best item for your role, as before.", 470)
 	local sec = win:Section("consbar", "Bar layout", 266, "grid")
 	local function set(key, layout)
 		return function(v)
@@ -1760,4 +1745,19 @@ function ns.ConsBarOptions(win, L, R)
 	vis:Check(R, -56, "Hidden on a flight path", nil, function() return db.consBarHideTaxi end, set("consBarHideTaxi"))
 	vis:Text(L, -82, "Right-click a button to choose its item. Place it: Esc > Edit Mode (Snap on: it snaps to "
 		.. "your action buttons). Keys: Esc > Key Bindings > ProcFlare consumables.", 470)
+	-- the potion rotation (Ben, Dec 24): one switch per kind that can rotate
+	local rs = win:Section("consrotate", "Potion rotation", 116, "refresh")
+	for i, k in ipairs(Rot.KINDS) do
+		local kind, key = k[1], "consBarRotate" .. k[1]
+		rs:Check(i % 2 == 1 and L or R, -6 - floor((i - 1) / 2) * 24, "Rotate: " .. KIND_NAME[kind],
+			"The button shows the strongest " .. KIND_NAME[kind]:lower() .. " in your bags whose buff is not up yet, "
+			.. "then the next one. One already up, or covered by a stronger buff of the same kind (same stat, same "
+			.. "school), is skipped; with all of them up it shows the one that runs out first, dimmed. In combat it "
+			.. "waits for the end of the fight (a check marks a buff that is up). A pinned item stops it.",
+			function() return db[key] and true or false end, function(v)
+				db[key] = v
+				rebuild()
+			end)
+	end
+	rs:Text(L, -80, "Off: the button keeps the best item for your role, as before.", 470)
 end
