@@ -101,39 +101,66 @@ local function itemCount(id) return (C_Item and C_Item.GetItemCount and C_Item.G
 local function isRed(c)
 	return type(c) == "table" and readable(c.r) and readable(c.g) and readable(c.b) and c.r > 0.9 and c.g < 0.2 and c.b < 0.2
 end
+-- The tooltip part is read once per item and kept (Dec 25: SpikeSpotter showed rebuilds reading every
+-- consumable's tooltip, 30-80 ms with full bags): requirements change with level, skills, spells and
+-- reputation, and those events empty the cache (ns.ConsUsableReset). A tooltip without its lines
+-- (item not loaded yet) is not kept.
+local usableTip = {}
+local tipReads = 0 -- tooltips read since login (/pfl cons, tests)
 local function usable(id, bag, slot)
 	if C_Item.IsUsableItem then
 		local ok, can = pcall(C_Item.IsUsableItem, id)
 		if ok and readable(can) and not can then return false end
 	end
+	local known = usableTip[id]
+	if known ~= nil then return known end
 	if not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return true end
+	tipReads = tipReads + 1
 	local ok, data = pcall(C_TooltipInfo.GetBagItem, bag, slot)
 	if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return true end
+	local can = true
 	for i = 2, #data.lines do
 		local line = data.lines[i]
-		if isRed(line.leftColor) or isRed(line.rightColor) then return false end
+		if isRed(line.leftColor) or isRed(line.rightColor) then
+			can = false
+			break
+		end
 	end
-	return true
+	if #data.lines >= 2 then usableTip[id] = can end
+	return can
 end
+function ns.ConsUsableReset() wipe(usableTip) end
 
 -- What a spell does, from its description (ConsKind.lua, Kind.Parse): { stats = { KEY = true }, minutes = n,
 -- text = lower case }. Spell texts load on demand: an empty one asks the game and is tried again later.
+-- The spells asked for are kept in waitFor: SPELL_DATA_LOAD_RESULT (which the game sends all the time
+-- for every addon's spells) only rebuilds for one of them.
 local spellCache = {}
 local waiting = false
+local waitFor = {}
 local function effectOf(spellId)
 	if not readable(spellId) then return nil end
 	local e = spellCache[spellId]
 	if e then return e end
 	local ok, desc = pcall(C_Spell.GetSpellDescription, spellId)
 	if not ok or not readable(desc) or desc == "" then
-		if C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, spellId) end
+		if not waitFor[spellId] and C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, spellId) end
+		waitFor[spellId] = true
 		waiting = true
 		return nil
 	end
+	waitFor[spellId] = nil
 	e = Kind.Parse(desc)
 	spellCache[spellId] = e
 	return e
 end
+
+-- SPELL_DATA_LOAD_RESULT for a spell the consumables wait for? (also ConsBar.lua)
+function ns.ConsWaitsFor(spellId)
+	if spellId == nil or issecret(spellId) then return next(waitFor) ~= nil end
+	return waitFor[spellId] == true
+end
+function ns.ConsTipReads() return tipReads end
 
 -- The player's role: the setting, else the group role, else the talent tree with the most points.
 local TREE_ROLE = {
@@ -541,7 +568,16 @@ function ns.ConsAlertTest()
 end
 
 local events = CreateFrame("Frame")
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", function(_, event, arg1)
+	if event == "SPELL_DATA_LOAD_RESULT" then
+		if not ns.ConsWaitsFor(arg1) then return end
+	elseif event == "PLAYER_LEVEL_UP" or event == "SKILL_LINES_CHANGED" or event == "SPELLS_CHANGED"
+		or event == "UPDATE_FACTION" then
+		-- requirements may have changed: tooltips are read again at the next rebuild (the bar rebuilds
+		-- on level, skill and spell changes itself; reputation alone does not rebuild)
+		ns.ConsUsableReset()
+		if event ~= "SPELLS_CHANGED" then return end
+	end
 	if event == "READY_CHECK" then
 		readyUntil = GetTime() + READY_CHECK_TIME
 		C_Timer.After(READY_CHECK_TIME + 0.5, update)
@@ -583,7 +619,8 @@ function ns.ConsInit(saved, prefix)
 	end
 	if type(db.consElixirSpells) ~= "table" then db.consElixirSpells = {} end
 	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "READY_CHECK", "SPELLS_CHANGED",
-		"GROUP_ROSTER_UPDATE", "CHARACTER_POINTS_CHANGED", "PLAYER_ROLES_ASSIGNED", "SPELL_DATA_LOAD_RESULT" }) do
+		"GROUP_ROSTER_UPDATE", "CHARACTER_POINTS_CHANGED", "PLAYER_ROLES_ASSIGNED", "SPELL_DATA_LOAD_RESULT",
+		"PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "UPDATE_FACTION" }) do
 		pcall(events.RegisterEvent, events, e)
 	end
 	if not ticker then
@@ -638,6 +675,7 @@ function ns.ConsDebug()
 	for _, r in ipairs(REAGENTS[CLASS] or {}) do
 		print(p .. format("  reagent: %s (%d) count=%d", itemName(r.item), r.item, itemCount(r.item)))
 	end
+	print(p .. format("  tooltips read since login: %d", tipReads))
 	if ns.ConsBarDebug then ns.ConsBarDebug() end
 end
 
