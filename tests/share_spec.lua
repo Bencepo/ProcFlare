@@ -1,0 +1,29 @@
+-- Settings strings (Share.lua), outside the game: lua5.1 tests/share_spec.lua
+-- luacheck: ignore 111 112 113 121 122 212
+UnitName = function() return "Alpha" end
+GetRealmName = function() return "Realm" end
+UnitClass = function() return "Mage", "MAGE" end
+time = os.time
+local reg
+local UI = { Register = function(_, _, o) reg = o end }
+-- as BencepoUI's SettingsApply: a value of another type than the one there is skipped
+function UI:SettingsApply(dst, data, keys)
+	for _, k in ipairs(keys) do
+		local v = data[k]
+		if v ~= nil and (dst[k] == nil or type(dst[k]) == type(v)) then dst[k] = v end
+	end
+end
+LibStub = function() return UI end
+
+local ns = {}
+assert(loadfile("Share.lua"))("ProcFlare", ns)
+local db = { ccSound = -1, procSound = -2, scale = 100, consRotSpells = { [1] = true }, uiTab = "look", anchorPos = { 0, 0 } }
+ns.ShareInit(db)
+local has = {}
+for _, k in ipairs(reg.share.keys()) do has[k] = true end
+assert(not has.consRotSpells and not has.uiTab and not has.anchorPos, "caches and window state stay out")
+assert(has.procOpts and has.consBarBgColor, "settings not saved yet can be imported")
+reg.share.apply({ ccSound = "lsm:Bell", procSound = 0, scale = 150, procOpts = { MAGE = {} }, uiTab = "cons" })
+assert(db.ccSound == "lsm:Bell" and db.procSound == 0, "sounds change type")
+assert(db.scale == 150 and db.procOpts.MAGE and db.uiTab == "look", "the rest as before")
+io.write("share_spec: ok\n")

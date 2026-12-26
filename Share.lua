@@ -7,8 +7,13 @@ local ADDON, ns = ...
 local NOT_SHARED = {
 	procLog = true, seen = true, consElixirSpells = true, rebuffMemory = true, consBarChars = true,
 	consProfileOf = true, consOwnMade = true, rebuffImbue = true, debug = true, packPicked = true, ownSounds = true,
-	shareChars = true, minimap = true,
+	shareChars = true, minimap = true, consRotSpells = true,
+	-- BencepoUI's own window state (it leaves these out itself; our own apply needs to as well)
+	errors = true, whatsNewSeen = true, whatsNewOff = true, offerOff = true, offerSkip = true,
+	uiSections = true, uiTab = true, uiPage = true,
 }
+-- settings that are not saved until first used: listed all the same, so an import can bring them
+local OPTIONAL = { "procOpts", "style", "pack", "consBarBgColor", "consBarBorderColor" }
 
 local function charKey() return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?") end
 
@@ -40,6 +45,21 @@ function ns.ShareInit(db)
 	local me, _, class = charKey(), UnitClass("player")
 	db.shareChars = type(db.shareChars) == "table" and db.shareChars or {}
 	local chars = db.shareChars
+	local function sharedKeys()
+		local list = {}
+		for k, v in pairs(db) do
+			local t = type(v)
+			if type(k) == "string" and not NOT_SHARED[k] and not k:lower():find("pos") and not k:lower():find("point")
+				and (t == "boolean" or t == "number" or t == "string" or t == "table") then
+				list[#list + 1] = k
+			end
+		end
+		for _, k in ipairs(OPTIONAL) do
+			if db[k] == nil then list[#list + 1] = k end
+		end
+		table.sort(list)
+		return list
+	end
 	UI:Register(ADDON, {
 		sv = db,
 		theme = function() return (ns.win and ns.win.T) or ns.T end,
@@ -49,17 +69,14 @@ function ns.ShareInit(db)
 		share = {
 			version = 1,
 			db = function() return db end,
-			keys = function()
-				local list = {}
-				for k, v in pairs(db) do
-					local t = type(v)
-					if type(k) == "string" and not NOT_SHARED[k] and not k:lower():find("pos") and not k:lower():find("point")
-						and (t == "boolean" or t == "number" or t == "string" or t == "table") then
-						list[#list + 1] = k
-					end
+			keys = sharedKeys,
+			apply = function(data)
+				-- a sound is a number or a SharedMedia name: SettingsApply skips a change of type
+				for _, k in ipairs({ "ccSound", "procSound" }) do
+					local v = data[k]
+					if type(v) == "number" or type(v) == "string" then db[k] = v end
 				end
-				table.sort(list)
-				return list
+				UI:SettingsApply(db, data, sharedKeys())
 			end,
 			labels = { ccSound = "Clearcasting sound", procSound = "Proc sound", scale = "Icon size",
 				maxDuration = "Longest proc", look = "Window look", muted = "Muted procs", procOpts = "Per proc settings",

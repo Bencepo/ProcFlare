@@ -7,5 +7,6 @@ ns.WhatsNew = {
 	{ 1, "Own slots on the consumables bar can be added again: right-click the empty slot while placing the bar (\"Move icons\" or Edit Mode)." },
 	{ 1, "The consumables bar switched off in combat disappears when the fight ends." },
 	{ 1, "Less CPU in dungeons and raids: ProcFlare no longer rebuilds the consumables bar every second for spells without a text." },
+	{ 1, "Share settings: Import brings over per proc settings, bar colours and SharedMedia sounds, and no longer lists internal data." },
 }
-ns.WhatsNewSum = "b3bb9a20"
+ns.WhatsNewSum = "d855c802"
