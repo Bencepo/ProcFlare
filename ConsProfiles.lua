@@ -32,6 +32,8 @@ local ENUMS = {
 local PREFIX_EXPORT = "PFC1;"
 local db, PREFIX
 
+-- On Forever GetRealmName() is empty: the key ends in "-", the text shown leaves that out.
+local function shown(name) return (name:gsub("%-$", "")) end
 local function charKey() return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?") end
 
 local function copy(v)
@@ -256,7 +258,7 @@ function ns.ConsProfileOptions(win, L, R)
 		local items = {}
 		local me = charKey()
 		for _, name in ipairs(names()) do
-			items[#items + 1] = { name, name == me and (name .. " (own)") or name }
+			items[#items + 1] = { name, name == me and (shown(name) .. " (own)") or shown(name) }
 		end
 		return items
 	end, current, function(name) switch(name) end,
@@ -330,7 +332,7 @@ function ns.ConsProfileOptions(win, L, R)
 	local who = sec:Text(L, -104, "", 420)
 	local function showWho()
 		local name, me = current(), charKey()
-		who:SetText("This character: " .. me .. "  |  Profile: " .. (name == me and "own" or ("\"" .. name .. "\" (shared)")))
+		who:SetText("This character: " .. shown(me) .. "  |  Profile: " .. (name == me and "own" or ("\"" .. shown(name) .. "\" (shared)")))
 	end
 	showWho()
 	if win.OnRefresh then win:OnRefresh(showWho) end
