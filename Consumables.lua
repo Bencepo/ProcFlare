@@ -194,9 +194,9 @@ local function readTrees()
 			end
 			for _, nodeID in ipairs(next(byGroup) and ask(C_Traits.GetTreeNodes, treeID) or {}) do
 				local node = ask(C_Traits.GetNodeInfo, config, nodeID)
-				for _, groupID in ipairs(type(node) == "table" and node.groupIDs or {}) do
+				for _, groupID in ipairs(node and node.groupIDs or {}) do
 					local t = byGroup[groupID]
-					if t then
+					if node and t then
 						local rank, x = Pub(node.currentRank), Pub(node.posX)
 						if type(rank) == "number" then t.points, total = t.points + rank, total + rank end
 						if type(x) == "number" and x < t.x then t.x = x end
