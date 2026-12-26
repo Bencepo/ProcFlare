@@ -6,6 +6,7 @@
 
 - A proc such as Crusader alerts every time again in combat, not only the first time in a fight.
 - Own slots on the consumables bar can be added again: right-click the empty slot while placing the bar ("Move icons" or Edit Mode).
+- The consumables bar switched off in combat disappears when the fight ends.
 
 ## 2.0.0
 

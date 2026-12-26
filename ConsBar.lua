@@ -1404,7 +1404,8 @@ end
 
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event, unit)
-	if not (db and db.consBar) then return end
+	-- switched off in combat: the bar goes away when the fight ends
+	if not (db and (db.consBar or (dirty and event == "PLAYER_REGEN_ENABLED"))) then return end
 	-- the game sends this all the time, for every addon's spells: only the spell texts the bar waits for
 	-- rebuild (Dec 25, SpikeSpotter: a rebuild on each of them)
 	if event == "SPELL_DATA_LOAD_RESULT" then
