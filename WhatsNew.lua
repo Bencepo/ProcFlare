@@ -4,5 +4,6 @@ local _, ns = ...
 ns.WhatsNew = {
 	{ "h", "Fixes" },
 	{ 1, "A proc such as Crusader alerts every time again in combat, not only the first time in a fight." },
+	{ 1, "Own slots on the consumables bar can be added again: right-click the empty slot while placing the bar (\"Move icons\" or Edit Mode)." },
 }
-ns.WhatsNewSum = "b027247e"
+ns.WhatsNewSum = "13df5264"

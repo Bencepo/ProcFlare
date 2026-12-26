@@ -414,6 +414,19 @@ local function barButton(key)
 		if down or button ~= "RightButton" or not self.entry then return end
 		openPicker(self)
 	end)
+	-- the add button shows only while placing the bar, under the drag handle or Edit Mode's mover: an
+	-- unseen frame above both takes its mouse, else no slot could ever be added
+	if key == "CUSTOMADD" then
+		local catch = CreateFrame("Frame", nil, b)
+		catch:SetAllPoints()
+		catch:SetFrameLevel(bar:GetFrameLevel() + 40)
+		catch:EnableMouse(true)
+		catch:SetScript("OnEnter", function() onEnter(b) end)
+		catch:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		catch:SetScript("OnMouseUp", function(_, button)
+			if button == "RightButton" and b.entry then openPicker(b) end
+		end)
+	end
 	buttons[key] = b
 	return b
 end
