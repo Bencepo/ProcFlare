@@ -8,7 +8,8 @@ ns.WhatsNew = {
 	{ 1, "The consumables bar switched off in combat disappears when the fight ends." },
 	{ 1, "Less CPU in dungeons and raids: ProcFlare no longer rebuilds the consumables bar every second for spells without a text." },
 	{ 1, "Share settings: Import brings over per proc settings, bar colours and SharedMedia sounds, and no longer lists internal data." },
+	{ 1, "Role \"Automatic\" and the first sound pack read your talents on WoW Forever's new talent system (before, a tank warrior or a feral druid without a group role got the consumables of the first tree)." },
 	{ 1, "Consumables profiles: your character's name shows without a dash at the end." },
 	{ 1, "Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once." },
 }
-ns.WhatsNewSum = "6cd61b8a"
+ns.WhatsNewSum = "8f4b624c"

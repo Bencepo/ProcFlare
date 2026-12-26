@@ -9,6 +9,7 @@
 - The consumables bar switched off in combat disappears when the fight ends.
 - Less CPU in dungeons and raids: ProcFlare no longer rebuilds the consumables bar every second for spells without a text.
 - Share settings: Import brings over per proc settings, bar colours and SharedMedia sounds, and no longer lists internal data.
+- Role "Automatic" and the first sound pack read your talents on WoW Forever's new talent system (before, a tank warrior or a feral druid without a group role got the consumables of the first tree).
 - Consumables profiles: your character's name shows without a dash at the end.
 - Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once.
 

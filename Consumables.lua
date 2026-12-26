@@ -162,6 +162,77 @@ function ns.ConsWaitsFor(spellId)
 end
 function ns.ConsTipReads() return tipReads end
 
+-- WoW Forever's talents are the trait system; GetTalentTabInfo has nothing there. The talent trees are
+-- the node groups with a display name; their order is the one on screen, left to right.
+-- Returns { { name, points, x }, ... } or nil while the game has no talents to read.
+local function Pub(v) if readable(v) then return v end end
+local function readTrees()
+	if not (C_Traits and C_Traits.GetConfigInfo and C_Traits.GetTreeNodes and C_Traits.GetNodeInfo
+		and C_Traits.GetGroupDisplayInfoByTreeID) then return nil end
+	local function ask(f, ...)
+		if not f then return nil end
+		local ok, v = pcall(f, ...)
+		if ok then return Pub(v) end
+	end
+	-- the active group's config is what the talent window shows; the class talents' one is the fallback
+	local S, configs = C_SpecializationInfo, {}
+	if S and S.GetCombatConfigIDForSpecGroup then
+		configs[1] = ask(S.GetCombatConfigIDForSpecGroup, ask(S.GetActiveSpecGroup) or 1)
+	end
+	configs[#configs + 1] = C_ClassTalents and ask(C_ClassTalents.GetActiveConfigID)
+	for _, config in ipairs(configs) do
+		local info = ask(C_Traits.GetConfigInfo, config)
+		local trees, total = {}, 0
+		for _, treeID in ipairs(type(info) == "table" and info.treeIDs or {}) do
+			local byGroup = {}
+			for _, g in ipairs(ask(C_Traits.GetGroupDisplayInfoByTreeID, treeID) or {}) do
+				local name = Pub(g.displayName)
+				if g.groupID and type(name) == "string" and name ~= "" then
+					local t = { name = name, points = 0, x = math.huge }
+					byGroup[g.groupID], trees[#trees + 1] = t, t
+				end
+			end
+			for _, nodeID in ipairs(next(byGroup) and ask(C_Traits.GetTreeNodes, treeID) or {}) do
+				local node = ask(C_Traits.GetNodeInfo, config, nodeID)
+				for _, groupID in ipairs(type(node) == "table" and node.groupIDs or {}) do
+					local t = byGroup[groupID]
+					if t then
+						local rank, x = Pub(node.currentRank), Pub(node.posX)
+						if type(rank) == "number" then t.points, total = t.points + rank, total + rank end
+						if type(x) == "number" and x < t.x then t.x = x end
+					end
+				end
+			end
+		end
+		if total > 0 then
+			table.sort(trees, function(a, b) return a.x < b.x end)
+			return trees
+		end
+	end
+	return nil
+end
+
+-- The number of the talent tree with the most points (1 to 3), nil without points. Read anew every 10 s
+-- at most: the bar and the watcher ask often.
+local treeAt, treeBest
+function ns.BestTree()
+	local t = GetTime()
+	if treeAt and t - treeAt < 10 then return treeBest end
+	treeAt, treeBest = t, nil
+	local bestPoints = 0
+	for i, tree in ipairs(readTrees() or {}) do
+		if tree.points > bestPoints then treeBest, bestPoints = i, tree.points end
+	end
+	if not treeBest and GetTalentTabInfo then
+		for i = 1, 3 do
+			local ok, _, _, p4, _, p6 = pcall(GetTalentTabInfo, i)
+			local points = ok and ((type(p4) == "number" and p4) or (type(p6) == "number" and p6)) or 0
+			if not issecret(points) and points > bestPoints then treeBest, bestPoints = i, points end
+		end
+	end
+	return treeBest
+end
+
 -- The player's role: the setting, else the group role, else the talent tree with the most points.
 local TREE_ROLE = {
 	WARRIOR = { "MELEE", "MELEE", "TANK" }, PALADIN = { "HEALER", "TANK", "MELEE" }, ROGUE = { "MELEE", "MELEE", "MELEE" },
@@ -178,15 +249,7 @@ local function role()
 		end
 	end
 	local trees = TREE_ROLE[CLASS] or TREE_ROLE.WARRIOR
-	local best, bestPoints = 1, -1
-	if GetTalentTabInfo then
-		for i = 1, 3 do
-			local ok, _, _, p4, _, p6 = pcall(GetTalentTabInfo, i)
-			local points = ok and ((type(p4) == "number" and p4) or (type(p6) == "number" and p6)) or 0
-			if not issecret(points) and points > bestPoints then best, bestPoints = i, points end
-		end
-	end
-	return trees[best] or "MELEE"
+	return trees[ns.BestTree() or 1] or "MELEE"
 end
 
 ---------------------------------------------------------------- what is missing

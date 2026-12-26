@@ -158,15 +158,7 @@ local MELEE_TREE = { DRUID = 2, SHAMAN = 2 } -- Feral Combat, Enhancement
 local function guessPack()
 	if MELEE_CLASS[CLASS] then return 1 end
 	local tree = MELEE_TREE[CLASS]
-	if tree and GetTalentTabInfo then
-		local best, bestPoints = nil, 0
-		for i = 1, 3 do
-			local ok, _, _, p4, _, p6 = pcall(GetTalentTabInfo, i)
-			local points = ok and ((type(p4) == "number" and p4) or (type(p6) == "number" and p6)) or 0
-			if not issecret(points) and points > bestPoints then best, bestPoints = i, points end
-		end
-		if best == tree then return 1 end
-	end
+	if tree and ns.BestTree and ns.BestTree() == tree then return 1 end -- Consumables.lua
 	return 2
 end
 
