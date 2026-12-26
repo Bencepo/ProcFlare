@@ -34,6 +34,31 @@ local function ownPart(db, key)
 	return { profile = profile, imbue = copy(imbue) }
 end
 
+local function same(a, b)
+	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+	for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+	for k in pairs(b) do if a[k] == nil then return false end end
+	return true
+end
+
+-- Imported consumables profiles only add to the ones here (Ben, Dec 27): none is replaced or removed.
+-- A name already taken by another setup gets " (imported)", then " (imported 2)" and so on.
+local function addProfiles(db, new)
+	if type(new) ~= "table" then return end
+	db.consProfiles = type(db.consProfiles) == "table" and db.consProfiles or {}
+	local have = db.consProfiles
+	for name, profile in pairs(new) do
+		if type(name) == "string" and type(profile) == "table" then
+			local free, n = name, 1
+			while have[free] ~= nil and not same(have[free], profile) do
+				free = name .. (n == 1 and " (imported)" or (" (imported %d)"):format(n))
+				n = n + 1
+			end
+			if have[free] == nil then have[free] = copy(profile) end
+		end
+	end
+end
+
 function ns.Trail(text)
 	local UI = LibStub and LibStub("BencepoUI-1.0", true)
 	if UI and UI.Trail then UI:Trail(ADDON, text) end
@@ -76,7 +101,10 @@ function ns.ShareInit(db)
 					local v = data[k]
 					if type(v) == "number" or type(v) == "string" then db[k] = v end
 				end
-				UI:SettingsApply(db, data, sharedKeys())
+				local rest = {}
+				for k, v in pairs(data) do if k ~= "consProfiles" then rest[k] = v end end
+				UI:SettingsApply(db, rest, sharedKeys())
+				addProfiles(db, data.consProfiles)
 			end,
 			labels = { ccSound = "Clearcasting sound", procSound = "Proc sound", scale = "Icon size",
 				maxDuration = "Longest proc", look = "Window look", muted = "Muted procs", procOpts = "Per proc settings",

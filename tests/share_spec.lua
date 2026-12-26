@@ -26,4 +26,13 @@ assert(has.procOpts and has.consBarBgColor, "settings not saved yet can be impor
 reg.share.apply({ ccSound = "lsm:Bell", procSound = 0, scale = 150, procOpts = { MAGE = {} }, uiTab = "cons" })
 assert(db.ccSound == "lsm:Bell" and db.procSound == 0, "sounds change type")
 assert(db.scale == 150 and db.procOpts.MAGE and db.uiTab == "look", "the rest as before")
+-- consumables profiles: an import only adds
+local mine = { consBarSize = 40 }
+db.consProfiles = { ["Alpha-"] = mine, Raid = { consBarSize = 30 } }
+local theirs = { Raid = { consBarSize = 50 }, ["Bob-"] = { consBarSize = 20 } }
+for _ = 1, 2 do reg.share.apply({ consProfiles = theirs }) end -- twice: no second copy
+local n = 0
+for _ in pairs(db.consProfiles) do n = n + 1 end
+assert(n == 4 and db.consProfiles["Alpha-"] == mine and db.consProfiles.Raid.consBarSize == 30, "own profiles stay")
+assert(db.consProfiles["Bob-"].consBarSize == 20 and db.consProfiles["Raid (imported)"].consBarSize == 50, "new ones are added")
 io.write("share_spec: ok\n")
