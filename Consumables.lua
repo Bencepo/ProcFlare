@@ -465,6 +465,7 @@ end
 ns.Cons.missingText = missingText
 
 local readyUntil, previewUntil = 0, 0
+local waitRetries = 0 -- some spells never get a text: the timed retry stops, SPELL_DATA_LOAD_RESULT stays
 
 -- The warnings are on now: switched on, out of combat, and in a dungeon or raid, after a ready check
 -- or in a preview.
@@ -482,7 +483,12 @@ end
 function ns.ConsMissing()
 	if not active() then return nil end
 	local list = evaluate()
-	if waiting then C_Timer.After(1, function() if ns.ConsBarQueue then ns.ConsBarQueue() end end) end
+	if not waiting then
+		waitRetries = 0
+	elseif waitRetries < 10 then
+		waitRetries = waitRetries + 1
+		C_Timer.After(1, function() if ns.ConsBarQueue then ns.ConsBarQueue() end end)
+	end
 	-- the preview shows something either way: nothing missing, a sample empty Flask button
 	if #list == 0 and GetTime() < previewUntil then return { { kind = "FLASK", empty = true } } end
 	return list

@@ -6,5 +6,6 @@ ns.WhatsNew = {
 	{ 1, "A proc such as Crusader alerts every time again in combat, not only the first time in a fight." },
 	{ 1, "Own slots on the consumables bar can be added again: right-click the empty slot while placing the bar (\"Move icons\" or Edit Mode)." },
 	{ 1, "The consumables bar switched off in combat disappears when the fight ends." },
+	{ 1, "Less CPU in dungeons and raids: ProcFlare no longer rebuilds the consumables bar every second for spells without a text." },
 }
-ns.WhatsNewSum = "2e5c6df9"
+ns.WhatsNewSum = "b3bb9a20"
