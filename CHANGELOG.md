@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- A proc such as Crusader alerts every time again in combat, not only the first time in a fight.
+
 ## 2.0.0
 
 ProcFlare 2.0: a consumables bar with warnings and a potion rotation, Rebuff for every class, settings per proc, a new look for the alerts and the settings, and fixes for taint and the rebuff icon.

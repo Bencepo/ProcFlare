@@ -1077,7 +1077,8 @@ local function scanPlayer(now)
 	end
 
 	if hidden > 0 then
-		for id, a in pairs(known) do if not present[id] then present[id] = a end end
+		-- not the ones asked for by spell id: that answer is complete, a new one is a new proc
+		for id, a in pairs(known) do if not a.watched and not present[id] then present[id] = a end end
 	end
 	known, presentBuf = present, known
 	baseline = false
