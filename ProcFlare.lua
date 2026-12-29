@@ -920,8 +920,11 @@ ns.castProc = ({ PALADIN = { id = 426065, label = "Infusion of Light", spell = 6
 -- Returns how the proc was found (nil: not up) and, if the game tells, when it runs out.
 function ns.CastProcSource(c)
 	local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", c.name, "HELPFUL")
-	local e = ok and a and a.expirationTime
-	if e and not issecret(e) and e > 0 then return "spell name", e end
+	-- issecret first: even testing a secret value for truth is an error in combat
+	if ok and not issecret(a) and a then
+		local e = a.expirationTime
+		if not issecret(e) and e and e > 0 then return "spell name", e end
+	end
 	if c.glow then return "proc glow" end
 	local slow, fast = castTimeOf(spellName(c.spell)), castTimeOf(spellName(c.ref))
 	if not (slow and fast and fast > 0) then return nil end
