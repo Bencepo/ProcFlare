@@ -4,6 +4,9 @@
 
 - German translation: on a German client the addon speaks German.
 - Consumables, their buffs and procs are recognised by item and spell ID, so they work on every client language.
+
+## 2.0.1
+
 ### Fixes
 
 - Paladin: ProcFlare now looks for Infusion of Light during combat too, so it should no longer wait until the fight ends (not yet confirmed in game).
@@ -15,6 +18,7 @@
 - Role "Automatic" and the first sound pack read your talents on WoW Forever's new talent system (before, a tank warrior or a feral druid without a group role got the consumables of the first tree).
 - Share settings: Import only adds consumables profiles; yours are never replaced or removed. A name you already use gets "(imported)".
 - Consumables profiles: your character's name shows without a dash at the end.
+- /pfl cons no longer stops with a Lua error when an elixir, flask or food is missing.
 - Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once.
 
 ## 2.0.0

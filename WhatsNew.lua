@@ -4,16 +4,5 @@ local _, ns = ...
 ns.WhatsNew = {
 	{ 1, "German translation: on a German client the addon speaks German." },
 	{ 1, "Consumables, their buffs and procs are recognised by item and spell ID, so they work on every client language." },
-	{ "h", "Fixes" },
-	{ 1, "Paladin: ProcFlare now looks for Infusion of Light during combat too, so it should no longer wait until the fight ends (not yet confirmed in game)." },
-	{ 1, "A proc such as Crusader alerts every time again in combat, not only the first time in a fight." },
-	{ 1, "Own slots on the consumables bar can be added again: right-click the empty slot while placing the bar (\"Move icons\" or Edit Mode)." },
-	{ 1, "The consumables bar switched off in combat disappears when the fight ends." },
-	{ 1, "Less CPU in dungeons and raids: ProcFlare no longer rebuilds the consumables bar every second for spells without a text." },
-	{ 1, "Share settings: Import brings over per proc settings, bar colours and SharedMedia sounds, and no longer lists internal data." },
-	{ 1, "Role \"Automatic\" and the first sound pack read your talents on WoW Forever's new talent system (before, a tank warrior or a feral druid without a group role got the consumables of the first tree)." },
-	{ 1, "Share settings: Import only adds consumables profiles; yours are never replaced or removed. A name you already use gets \"(imported)\"." },
-	{ 1, "Consumables profiles: your character's name shows without a dash at the end." },
-	{ 1, "Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once." },
 }
-ns.WhatsNewSum = "e820073c"
+ns.WhatsNewSum = "808c3f50"
