@@ -12,6 +12,7 @@ ns.WhatsNew = {
 	{ 1, "Role \"Automatic\" and the first sound pack read your talents on WoW Forever's new talent system (before, a tank warrior or a feral druid without a group role got the consumables of the first tree)." },
 	{ 1, "Share settings: Import only adds consumables profiles; yours are never replaced or removed. A name you already use gets \"(imported)\"." },
 	{ 1, "Consumables profiles: your character's name shows without a dash at the end." },
+	{ 1, "/pfl cons no longer stops with a Lua error when an elixir, flask or food is missing." },
 	{ 1, "Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once." },
 }
-ns.WhatsNewSum = "3135c7f2"
+ns.WhatsNewSum = "ba77e64b"
