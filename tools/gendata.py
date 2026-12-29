@@ -145,15 +145,17 @@ EN={I(r['ID']):r for r in ench}
 def OIL(e): # oils and stones; not rogue poisons and fishing lures (names of the enchant)
     n=(EN.get(e) or {}).get('Name_lang','').lower()
     return e in EN and not any(w in n for w in ('poison','fishing','lure'))
+# consumables, and trade goods 12: Lesser Wizard Oil and Lesser Mana Oil
+CONS={(0,n) for n in range(20)}|{(7,12)}
 out={}
 for i,v in sorted(itemfx.items()):
-    if i not in item or I(item[i]["ClassID"])!=0: continue
-    sub=I(item[i]['SubclassID']); use=[s for t,s,_ in v if t==0 and s in name]
+    if i not in item or (I(item[i]["ClassID"]),I(item[i]["SubclassID"])) not in CONS: continue
+    sub=I(item[i]['SubclassID']); sub=8 if sub==12 else sub; use=[s for t,s,_ in v if t==0 and s in name]
     if not use: continue
     s=use[0]; E=eff[s]; A={x['a'] for x in auras(s)}; kind=b=None
     if sub==3 and auras(s) and dur(s)>=300: kind,b='FLASK',s
     elif sub==2 and auras(s) and dur(s)>=300: kind,b='ELIXIR',s
-    elif sub==4 and A&{22,29} and dur(s)>=300: kind,b='SCROLL',s
+    elif sub==4 and A&{22,29,674} and dur(s)>=300: kind,b='SCROLL',s
     elif sub==7: kind='BANDAGE'
     elif sub in (6,8) and any(x["e"]==54 and OIL(x["m"]) for x in E): kind="WEAPON"
     elif sub==1 and any(x['e']==10 for x in E) and not any(x['e']==30 for x in E): kind='HEALPOT'

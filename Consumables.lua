@@ -104,14 +104,13 @@ local function loadNames()
 		if n then FED_NAMES[n] = true end
 	end
 	if not ENGLISH then
-		local G = _G
 		words = Kind.Words({
-			stats = { { G.SPELL_STAT1_NAME, "STR" }, { G.SPELL_STAT2_NAME, "AGI" }, { G.SPELL_STAT3_NAME, "STA" },
-				{ G.SPELL_STAT4_NAME, "INT" }, { G.SPELL_STAT5_NAME, "SPI" }, { G.ARMOR, "ARMOR" },
-				{ G.ITEM_MOD_ATTACK_POWER_SHORT, "AP" }, { G.DEFENSE, "DEF" } },
-			sec = { G.INT_SPELL_DURATION_SEC, G.D_SECONDS }, min = { G.INT_SPELL_DURATION_MIN, G.D_MINUTES },
-			hour = { G.INT_SPELL_DURATION_HOURS, G.D_HOURS },
-			health = G.HEALTH, mana = G.MANA, fed = spellName(Kind.WELL_FED),
+			stats = { { _G["SPELL_STAT1_NAME"], "STR" }, { _G["SPELL_STAT2_NAME"], "AGI" }, { _G["SPELL_STAT3_NAME"], "STA" },
+				{ _G["SPELL_STAT4_NAME"], "INT" }, { _G["SPELL_STAT5_NAME"], "SPI" }, { _G["ARMOR"], "ARMOR" },
+				{ _G["ITEM_MOD_ATTACK_POWER_SHORT"], "AP" }, { _G["DEFENSE"], "DEF" } },
+			sec = { _G["INT_SPELL_DURATION_SEC"], _G["D_SECONDS"] }, min = { _G["INT_SPELL_DURATION_MIN"], _G["D_MINUTES"] },
+			hour = { _G["INT_SPELL_DURATION_HOURS"], _G["D_HOURS"] },
+			health = _G["HEALTH"], mana = _G["MANA"], fed = spellName(Kind.WELL_FED),
 		})
 	end
 	namesDone = all
