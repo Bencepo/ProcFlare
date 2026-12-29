@@ -14,6 +14,7 @@
 -- Procs you do not care about are muted in the move mode with a right-click.
 
 local ADDON, ns = ...
+local L = ns.L
 local floor, min, max, huge = math.floor, math.min, math.max, math.huge
 local format = string.format
 local tconcat, tinsert, tremove, tsort = table.concat, table.insert, table.remove, table.sort
@@ -93,34 +94,34 @@ local SOUND_FILES = {
 }
 
 local SOUNDS = {
-	{ 0, "None" },
-	{ -11, "Melee: War drums" },
-	{ -12, "Melee: War horn" },
-	{ -13, "Melee: Axe clash" },
-	{ -14, "Melee: Beast roar" },
-	{ -15, "Melee: Rage spike" },
-	{ -16, "Melee: Thud" },
-	{ -21, "Caster: Arcane surge" },
-	{ -22, "Caster: Mana burst" },
-	{ -23, "Caster: Frost shatter" },
-	{ -24, "Caster: Fire burst" },
-	{ -25, "Caster: Power chord" },
-	{ -26, "Caster: Spark" },
-	{ -1, "ProcFlare chime" },
-	{ -2, "ProcFlare ping" },
-	{ 8959, "Game: Raid warning" },
-	{ 8960, "Game: Ready check" },
-	{ 12889, "Game: Alarm clock" },
-	{ 3175, "Game: Map ping" },
-	{ 18019, "Game: Toast" },
+	{ 0, L["None"] },
+	{ -11, L["Melee: War drums"] },
+	{ -12, L["Melee: War horn"] },
+	{ -13, L["Melee: Axe clash"] },
+	{ -14, L["Melee: Beast roar"] },
+	{ -15, L["Melee: Rage spike"] },
+	{ -16, L["Melee: Thud"] },
+	{ -21, L["Caster: Arcane surge"] },
+	{ -22, L["Caster: Mana burst"] },
+	{ -23, L["Caster: Frost shatter"] },
+	{ -24, L["Caster: Fire burst"] },
+	{ -25, L["Caster: Power chord"] },
+	{ -26, L["Caster: Spark"] },
+	{ -1, L["ProcFlare chime"] },
+	{ -2, L["ProcFlare ping"] },
+	{ 8959, L["Game: Raid warning"] },
+	{ 8960, L["Game: Ready check"] },
+	{ 12889, L["Game: Alarm clock"] },
+	{ 3175, L["Game: Map ping"] },
+	{ 18019, L["Game: Toast"] },
 }
 
 -- Sound packs: Clearcasting sound and proc sound.
 local PACKS = {
-	[1] = { name = "Melee", cc = -11, proc = -13 },
-	[2] = { name = "Caster", cc = -21, proc = -26 },
+	[1] = { name = L["Melee"], cc = -11, proc = -13 },
+	[2] = { name = L["Caster"], cc = -21, proc = -26 },
 }
-local CHANNELS = { { "Master", "Master" }, { "SFX", "Sound effects" }, { "Ambience", "Ambience" }, { "Dialog", "Dialog" } }
+local CHANNELS = { { "Master", L["Master"] }, { "SFX", L["Sound effects"] }, { "Ambience", L["Ambience"] }, { "Dialog", L["Dialog"] } }
 
 local MAX_PROCS = 6
 local PREVIEW_PROC = 20007 -- Holy Strength (Crusader enchant)
@@ -184,7 +185,7 @@ moveBg:SetColorTexture(0.1, 0.4, 0.8, 0.35)
 moveBg:Hide()
 local moveText = anchor:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 moveText:SetPoint("BOTTOM", anchor, "TOP", 0, 10)
-moveText:SetText("ProcFlare: drag to move, right-click a proc to mute it")
+moveText:SetText(L["ProcFlare: drag to move, right-click a proc to mute it"])
 moveText:Hide()
 
 -- Pop-in when a proc fires: grows from 160 % to normal size.
@@ -302,7 +303,7 @@ for i = 1, MAX_PROCS do
 		if not self.spellId then return end
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(spellName(self.spellId) or self.spellId)
-		GameTooltip:AddLine(db.muted[self.spellId] and "Muted. Right-click: unmute" or "Right-click: mute", 0.8, 0.8, 0.8)
+		GameTooltip:AddLine(db.muted[self.spellId] and L["Muted. Right-click: unmute"] or L["Right-click: mute"], 0.8, 0.8, 0.8)
 		GameTooltip:Show()
 	end)
 	f:SetScript("OnLeave", hideTooltip)
@@ -465,7 +466,7 @@ local function buildCounter()
 	if p then f:SetPoint(p[1], UIParent, p[2] or p[1], p[3], p[4]) else f:SetPoint("RIGHT", UIParent, "RIGHT", -260, 0) end
 	f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	f.title:SetPoint("TOPLEFT", 6, -5)
-	f.title:SetText("Procs")
+	f.title:SetText(L["Procs"])
 	if ns.T then
 		ns.UI:TitleFont(f.title, ADDON, 11, "GameFontNormalSmall")
 		f.title:SetTextColor(ns.T.accent[1], ns.T.accent[2], ns.T.accent[3])
@@ -474,15 +475,15 @@ local function buildCounter()
 	f.headLast:SetPoint("TOPRIGHT", -6, -5)
 	f.headLast:SetWidth(34)
 	f.headLast:SetJustifyH("RIGHT")
-	f.headLast:SetText("Last")
+	f.headLast:SetText(L["Last"])
 	f.headCur = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	f.headCur:SetPoint("RIGHT", f.headLast, "LEFT", -4, 0)
 	f.headCur:SetWidth(34)
 	f.headCur:SetJustifyH("RIGHT")
-	f.headCur:SetText("Fight")
+	f.headCur:SetText(L["Fight"])
 	f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	f.empty:SetPoint("TOPLEFT", 6, -22)
-	f.empty:SetText("No procs yet")
+	f.empty:SetText(L["No procs yet"])
 	f.rows = {}
 	for i = 1, COUNTER_ROWS do
 		local r = CreateFrame("Frame", nil, f)
@@ -513,9 +514,9 @@ local function buildCounter()
 	end)
 	f:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine("ProcFlare proc counter")
-		GameTooltip:AddLine("Procs in this fight and in the last fight.", 0.8, 0.8, 0.8, true)
-		GameTooltip:AddLine("Drag: move. Right-click: start a new count.", 0.8, 0.8, 0.8, true)
+		GameTooltip:AddLine(L["ProcFlare proc counter"])
+		GameTooltip:AddLine(L["Procs in this fight and in the last fight."], 0.8, 0.8, 0.8, true)
+		GameTooltip:AddLine(L["Drag: move. Right-click: start a new count."], 0.8, 0.8, 0.8, true)
 		GameTooltip:Show()
 	end)
 	f:SetScript("OnLeave", hideTooltip)
@@ -523,7 +524,7 @@ local function buildCounter()
 	-- the game's Edit Mode: placed with BencepoUI's mover while the counter is on
 	local UI = LibStub and LibStub("BencepoUI-1.0", true)
 	if UI and UI.EditMode then
-		UI:EditMode(f, { addon = ADDON, label = "ProcFlare counter", theme = ns.T,
+		UI:EditMode(f, { addon = ADDON, label = L["ProcFlare counter"], theme = ns.T,
 			onEnter = function() return db.counter and true or false end,
 			onMoved = function(self)
 				local point, _, rel, x, y = self:GetPoint()
@@ -1322,8 +1323,8 @@ refreshMoveMode = function()
 			f.spellId = not e.sample and e.id or nil -- a sample cannot be muted
 			f.icon:SetTexture(spellIcon(e.id))
 			f.icon:SetDesaturated(e.sample or db.muted[e.id] and true or false)
-			f.time:SetText(not e.sample and db.muted[e.id] and "|cffff4040muted|r" or "")
-			f.name:SetText(e.sample and "sample" or spellName(e.id) or "")
+			f.time:SetText(not e.sample and db.muted[e.id] and L["|cffff4040muted|r"] or "")
+			f.name:SetText(e.sample and L["sample"] or spellName(e.id) or "")
 			f:ClearAllPoints()
 			f:SetPoint("TOP", anchor, "BOTTOM", (i - (n + 1) / 2) * 76, -30)
 			f:EnableMouse(true)
@@ -1364,7 +1365,7 @@ end
 doneButton = CreateFrame("Button", nil, anchor, "UIPanelButtonTemplate")
 doneButton:SetSize(80, 22)
 doneButton:SetPoint("BOTTOM", moveText, "TOP", 0, 4)
-doneButton:SetText("Done")
+doneButton:SetText(L["Done"])
 doneButton:SetScript("OnClick", function() setMoving(false) end)
 ns.ToggleMove = function() setMoving(not moving) end -- for Rebuff's "Move icon" button
 doneButton:Hide()
@@ -1387,12 +1388,12 @@ function ns.EditModeInit()
 		end,
 		onExit = function() setMoving(wasMoving) end,
 		onMoved = function() ns.AnchorMoved(false) end,
-		sliders = { { "Size", 50, 200, 10, function() return db.scale end,
+		sliders = { { L["Size"], 50, 200, 10, function() return db.scale end,
 			function(v)
 				db.scale = v
 				layout()
 				if ns.win then ns.win:Refresh() end
-			end, function(v) return v .. " %" end, "Size of the icons in percent." } } })
+			end, function(v) return v .. " %" end, L["Size of the icons in percent."] } } })
 	if ns.RebuffEditMode then ns.RebuffEditMode() end
 end
 
@@ -1493,7 +1494,7 @@ local function showSeenProcs()
 		local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		title:SetPoint("TOPLEFT", 14, -12)
 		title:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
-		title:SetText("Seen procs")
+		title:SetText(L["Seen procs"])
 		local close = CreateFrame("Button", nil, f, "BackdropTemplate")
 		close:SetSize(22, 22)
 		close:SetPoint("TOPRIGHT", -8, -8)
@@ -1541,13 +1542,13 @@ local function showSeenProcs()
 		local cfs = clear:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		cfs:SetPoint("CENTER", 0, 0)
 		clear:SetFontString(cfs)
-		clear:SetText("Clear")
+		clear:SetText(L["Clear"])
 		clear:SetScript("OnClick", clearSeenProcs)
 		clear:SetScript("OnEnter", function(self)
 			self:SetBackdropBorderColor(ACCENT[1], ACCENT[2], ACCENT[3], 1)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetText("Clear", 1, 1, 1)
-			GameTooltip:AddLine("Empties the list of seen procs.", nil, nil, nil, true)
+			GameTooltip:SetText(L["Clear"], 1, 1, 1)
+			GameTooltip:AddLine(L["Empties the list of seen procs."], nil, nil, nil, true)
 			GameTooltip:Show()
 		end)
 		clear:SetScript("OnLeave", function(self)
@@ -1559,7 +1560,7 @@ local function showSeenProcs()
 		hint:SetPoint("RIGHT", clear, "LEFT", -8, 0)
 		hint:SetJustifyH("LEFT")
 		hint:SetTextColor(0.553, 0.592, 0.647)
-		hint:SetText("Copy and paste it into a bug report or send it to the author.")
+		hint:SetText(L["Copy and paste it into a bug report or send it to the author."])
 		f.edit = edit
 		seenFrame = f
 	end
@@ -1593,56 +1594,55 @@ local function buildWindow()
 		tabs = true, site = "https://bencepo.github.io/procflare/",
 	})
 	-- tabs (BencepoUI 33), in this order; the sections below pick their tab with win:Tab(key)
-	for _, t in ipairs({ { "alerts", "Alerts", "bell" }, { "procs", "Procs", "list" }, { "rebuff", "Rebuff", "refresh" },
-		{ "cons", "Consumables", "bag" }, { "look", "Look", "palette" } }) do
+	for _, t in ipairs({ { "alerts", L["Alerts"], "bell" }, { "procs", L["Procs"], "list" }, { "rebuff", L["Rebuff"], "refresh" },
+		{ "cons", L["Consumables"], "bag" }, { "look", L["Look"], "palette" } }) do
 		win:Tab(t[1], t[2], t[3])
 	end
 	-- the alerts and their sounds side by side: two pages of one tab (menu audit, Dec 25)
-	local alertPages = win:Tab("alerts"):SubTabs({ { "alerts", "Alerts", "bell" }, { "sounds", "Sounds", "sound" } })
+	local alertPages = win:Tab("alerts"):SubTabs({ { "alerts", L["Alerts"], "bell" }, { "sounds", L["Sounds"], "sound" } })
 	local function opt(key, onChange)
 		return function() return db[key] end, function(v)
 			db[key] = v
 			if onChange then onChange(v) end
 		end
 	end
-	local L, R = 16, 270
+	local LX, R = 16, 270
 
 	-- always visible: what you do most
 	local top = alertPages.alerts:Banner(86)
 	local _, tiles = top:Tiles(0, 0, 496, 4, {
-		{ "play", "Preview", preview, HAS_BIG and "Shows " .. BIG_PROC.label .. " and a weapon proc for 6 seconds, with sounds."
-			or "Shows a weapon proc for 6 seconds, with its sound." },
-		{ "move", "Move icons", function() setMoving(not moving) end,
-			"Drag the icons where you want them. Your recent procs are shown: right-click one to mute or unmute it." },
-		{ "sound", "Unmute all", function() wipe(db.muted); refreshMoveMode() end, "Alerts for every proc again." },
-		{ "list", "Seen procs", showSeenProcs, "Every proc ProcFlare has seen with its spell ID, ready to copy." },
+		{ "play", L["Preview"], preview, HAS_BIG and format(L["Shows %s and a weapon proc for 6 seconds, with sounds."], L[BIG_PROC.label])
+			or L["Shows a weapon proc for 6 seconds, with its sound."] },
+		{ "move", L["Move icons"], function() setMoving(not moving) end,
+			L["Drag the icons where you want them. Your recent procs are shown: right-click one to mute or unmute it."] },
+		{ "sound", L["Unmute all"], function() wipe(db.muted); refreshMoveMode() end, L["Alerts for every proc again."] },
+		{ "list", L["Seen procs"], showSeenProcs, L["Every proc ProcFlare has seen with its spell ID, ready to copy."] },
 	}, 54)
-	win:OnRefresh(function() tiles[2]:SetText(moving and "Done moving" or "Move icons") end)
+	win:OnRefresh(function() tiles[2]:SetText(moving and L["Done moving"] or L["Move icons"]) end)
 	ns.win = win
-	top:Text(2, -64, "Muting: click \"Move icons\", then right-click a proc. Open this window with /pfl menu.", 490)
+	top:Text(2, -64, L["Muting: click \"Move icons\", then right-click a proc. Open this window with /pfl menu."], 490)
 
 	-- collapsible sections, all closed at first
 	-- the big proc's options only for the classes that have one (BIG): without them the left rows move
 	-- up two places and the sliders two (under the right column's two rows)
 	local up = HAS_BIG and 0 or 48
-	local sec = alertPages.alerts:Section("alerts", "Alerts", HAS_BIG and 146 or 98, "bell")
+	local sec = alertPages.alerts:Section("alerts", L["Alerts"], HAS_BIG and 146 or 98, "bell")
 	if HAS_BIG then
-		sec:Check(L, -8, BIG_PROC.label .. " alert", "Big pulsing icon while " .. BIG_PROC.label
-			.. " is up (Clearcasting for druids, mages and shamans, Shadow Trance from Nightfall for warlocks).",
+		sec:Check(LX, -8, format(L["%s alert"], L[BIG_PROC.label]), format(L["Big pulsing icon while %s is up (Clearcasting for druids, mages and shamans, Shadow Trance from Nightfall for warlocks)."],
+			L[BIG_PROC.label]),
 			opt("clearcasting", function() pcall(scan, true, false, false) end))
-		sec:Check(L, -32, "Screen flash", "Short blue flash at the screen edges when Clearcasting procs.", opt("flash"))
+		sec:Check(LX, -32, L["Screen flash"], L["Short blue flash at the screen edges when Clearcasting procs."], opt("flash"))
 	end
-	sec:Check(L, -56 + up, "Other procs", "Small icons with countdown for weapon, trinket and talent procs.", opt("procs"))
-	sec:Check(L, -80 + up, "Procs on the target", "Debuffs your weapon or talents put on your target, e.g. Icy Chill or Spell Vulnerability.",
+	sec:Check(LX, -56 + up, L["Other procs"], L["Small icons with countdown for weapon, trinket and talent procs."], opt("procs"))
+	sec:Check(LX, -80 + up, L["Procs on the target"], L["Debuffs your weapon or talents put on your target, e.g. Icy Chill or Spell Vulnerability."],
 		opt("targetProcs", function() pcall(scan, false, true, false) end))
-	sec:Check(R, -8, "Only my own procs", "Ignore short buffs other players put on you.", opt("onlyMine"))
-	sec:Check(R, -32, "Reactive abilities", "Overpower and Revenge (warrior), Riposte (rogue), Mongoose Bite and Counterattack (hunter): "
-		.. "shown for the few seconds after a dodge, parry or block opens them. Only your class's ones. Works without \"Other procs\".", opt("reactive", function() pcall(scan, false, false, true) end))
-	sec:Slider(L, -108 + up, "Longest proc", 5, 120, 5, function() return db.maxDuration end,
-		function(v) db.maxDuration = v end, "Buffs up to this many seconds count as procs.", 170,
+	sec:Check(R, -8, L["Only my own procs"], L["Ignore short buffs other players put on you."], opt("onlyMine"))
+	sec:Check(R, -32, L["Reactive abilities"], L["Overpower and Revenge (warrior), Riposte (rogue), Mongoose Bite and Counterattack (hunter): shown for the few seconds after a dodge, parry or block opens them. Only your class's ones. Works without \"Other procs\"."], opt("reactive", function() pcall(scan, false, false, true) end))
+	sec:Slider(LX, -108 + up, L["Longest proc"], 5, 120, 5, function() return db.maxDuration end,
+		function(v) db.maxDuration = v end, L["Buffs up to this many seconds count as procs."], 170,
 		function(v) return v .. " s" end)
-	sec:Slider(R, -108 + up, "Size", 50, 200, 10, function() return db.scale end,
-		function(v) db.scale = v; layout() end, "Size of the icons in percent.", 170,
+	sec:Slider(R, -108 + up, L["Size"], 50, 200, 10, function() return db.scale end,
+		function(v) db.scale = v; layout() end, L["Size of the icons in percent."], 170,
 		function(v) return v .. " %" end)
 
 	-- sound picks: ProcFlare's own sounds and game sounds (numbers), plus SharedMedia sounds ("lsm:Name")
@@ -1650,36 +1650,36 @@ local function buildWindow()
 		local items = {}
 		for _, it in ipairs(SOUNDS) do items[#items + 1] = it end
 		for _, it in ipairs(UI:SoundChoices()) do
-			if it[1]:find("^lsm:") then items[#items + 1] = { it[1], "Custom: " .. it[2] } end
+			if it[1]:find("^lsm:") then items[#items + 1] = { it[1], format(L["Custom: %s"], it[2]) } end
 		end
 		return items
 	end
 	local packItems = {}
 	for i, p in ipairs(PACKS) do packItems[#packItems + 1] = { i, p.name } end
-	local soundTip = " Your own sounds: SharedMedia addons add theirs to the list. The mouse wheel scrolls it."
+	local soundTip = L[" Your own sounds: SharedMedia addons add theirs to the list. The mouse wheel scrolls it."]
 	-- without a big proc: no Clearcasting sound; the proc sound moves up, the volume beside the channel,
 	-- and changes play the proc sound
 	local function testSound() return HAS_BIG and db.ccSound or db.procSound end
-	sec = alertPages.sounds:Section("sound", "Sound", HAS_BIG and 140 or 96, "sound")
-	sec:Dropdown(L, -6, "Sound pack", 220, packItems, function() return db.pack or 1 end, function(v)
+	sec = alertPages.sounds:Section("sound", L["Sound"], HAS_BIG and 140 or 96, "sound")
+	sec:Dropdown(LX, -6, L["Sound pack"], 220, packItems, function() return db.pack or 1 end, function(v)
 		local p = PACKS[v]
 		if not p then return end
 		db.pack, db.ccSound, db.procSound = v, p.cc, p.proc
 		playSound(testSound(), true)
-	end, "Melee: drums, horns and steel. Caster: arcane, frost and fire. "
-		.. (HAS_BIG and "Sets both sounds below; each can still be changed." or "Sets the proc sound; it can still be changed."))
+	end, L["Melee: drums, horns and steel. Caster: arcane, frost and fire. "]
+		.. (HAS_BIG and L["Sets both sounds below; each can still be changed."] or L["Sets the proc sound; it can still be changed."]))
 	if HAS_BIG then
-		sec:Dropdown(R, -6, "Clearcasting sound", 220, soundItems, function() return db.ccSound end,
-			function(v) db.ccSound = v; playSound(v, true) end, "Sound when Clearcasting procs." .. soundTip)
+		sec:Dropdown(R, -6, L["Clearcasting sound"], 220, soundItems, function() return db.ccSound end,
+			function(v) db.ccSound = v; playSound(v, true) end, L["Sound when Clearcasting procs."] .. soundTip)
 	end
-	sec:Dropdown(L, -52, "Sound channel", 220, CHANNELS, function() return db.channel end,
+	sec:Dropdown(LX, -52, L["Sound channel"], 220, CHANNELS, function() return db.channel end,
 		function(v) db.channel = v; playSound(testSound(), true) end,
-		"Which of the game's volume sliders (System > Audio) controls ProcFlare's sounds.")
-	sec:Dropdown(R, HAS_BIG and -52 or -6, "Proc sound", 220, soundItems, function() return db.procSound end,
-		function(v) db.procSound = v; playSound(v, true) end, "Sound when another proc fires." .. soundTip)
-	sec:Slider(HAS_BIG and L or R, HAS_BIG and -100 or -52, "Volume", 25, 100, 25, function() return db.volume end,
+		L["Which of the game's volume sliders (System > Audio) controls ProcFlare's sounds."])
+	sec:Dropdown(R, HAS_BIG and -52 or -6, L["Proc sound"], 220, soundItems, function() return db.procSound end,
+		function(v) db.procSound = v; playSound(v, true) end, L["Sound when another proc fires."] .. soundTip)
+	sec:Slider(HAS_BIG and LX or R, HAS_BIG and -100 or -52, L["Volume"], 25, 100, 25, function() return db.volume end,
 		function(v) db.volume = v; playSound(testSound(), true) end,
-		"Volume of ProcFlare's own sounds. The game's volume slider for the sound channel applies on top.", 170,
+		L["Volume of ProcFlare's own sounds. The game's volume slider for the sound channel applies on top."], 170,
 		function(v) return v .. " %" end)
 
 	-- per proc (2.0, #26): own sound, size and big icon for each proc this class has seen, saved per
@@ -1714,12 +1714,12 @@ local function buildWindow()
 		drawProcs()
 	end
 	win:Tab("procs")
-	sec = win:Section("perproc", "Per proc", 128, "list")
-	sec:Dropdown(L, -6, "Proc", 220, procItems, current, function(v) pick = v end,
-		"A proc you have had on this class (the Seen procs list). Its settings below are saved for this class.",
-		"No procs seen yet")
-	sec:Dropdown(R, -6, "Sound", 220, function()
-		local items = { { "default", "Proc sound (Alerts > Sounds)" } }
+	sec = win:Section("perproc", L["Per proc"], 128, "list")
+	sec:Dropdown(LX, -6, L["Proc"], 220, procItems, current, function(v) pick = v end,
+		L["A proc you have had on this class (the Seen procs list). Its settings below are saved for this class."],
+		L["No procs seen yet"])
+	sec:Dropdown(R, -6, L["Sound"], 220, function()
+		local items = { { "default", L["Proc sound (Alerts > Sounds)"] } }
 		for _, it in ipairs(soundItems()) do items[#items + 1] = it end
 		return items
 	end, function()
@@ -1729,58 +1729,57 @@ local function buildWindow()
 	end, function(v)
 		setOpt("sound", v ~= "default" and v or nil)
 		if pick then playSound(ns.ProcSound(pick), true) end
-	end, "Sound when this proc fires: the proc sound, one of its own or None." .. soundTip)
-	sec:Slider(L, -56, "Icon size", 50, 200, 10, function() return ns.ProcOpt(current()).size or 100 end,
+	end, L["Sound when this proc fires: the proc sound, one of its own or None."] .. soundTip)
+	sec:Slider(LX, -56, L["Icon size"], 50, 200, 10, function() return ns.ProcOpt(current()).size or 100 end,
 		function(v) setOpt("size", v ~= 100 and v or nil) end,
-		"Size of this proc's icon in percent, on top of Size under Alerts.", 170,
+		L["Size of this proc's icon in percent, on top of Size under Alerts."], 170,
 		function(v) return v .. " %" end)
-	sec:Check(R, -62, HAS_BIG and ("Show big like " .. BIG_PROC.label) or "Show big",
-		"A big pulsing icon with the proc's name instead of a small one"
-		.. (HAS_BIG and (", right of the " .. BIG_PROC.label .. " icon.") or "."),
+	sec:Check(R, -62, HAS_BIG and format(L["Show big like %s"], L[BIG_PROC.label]) or L["Show big"],
+		HAS_BIG and format(L["A big pulsing icon with the proc's name instead of a small one, right of the %s icon."], L[BIG_PROC.label])
+		or L["A big pulsing icon with the proc's name instead of a small one."],
 		function() return ns.ProcOpt(current()).big end, function(v) setOpt("big", v or nil) end)
-	local one = sec:Button("Preview", 110, function() if current() then preview(pick) end end,
-		"Shows this proc for 6 seconds as set here, with its sound.", "play")
-	one:SetPoint("TOPLEFT", L, -96)
-	local back = sec:Button("Reset this proc", 130, function()
+	local one = sec:Button(L["Preview"], 110, function() if current() then preview(pick) end end,
+		L["Shows this proc for 6 seconds as set here, with its sound."], "play")
+	one:SetPoint("TOPLEFT", LX, -96)
+	local back = sec:Button(L["Reset this proc"], 130, function()
 		if not current() then return end
 		for _, key in ipairs({ "sound", "size", "big" }) do ns.SetProcOpt(pick, key, nil) end
 		drawProcs()
-	end, "Back to the proc sound, 100 % and the small icon.")
-	back:SetPoint("TOPLEFT", L + 124, -96)
+	end, L["Back to the proc sound, 100 % and the small icon."])
+	back:SetPoint("TOPLEFT", LX + 124, -96)
 
 	-- the proc counter with the other settings of single procs (menu audit)
-	sec = win:Section("counter", "Proc counter", 64, "chart")
-	sec:Check(L, -8, "Show proc counter", "Small window that counts each proc in this fight and in the last fight. Drag it to move it.",
+	sec = win:Section("counter", L["Proc counter"], 64, "chart")
+	sec:Check(LX, -8, L["Show proc counter"], L["Small window that counts each proc in this fight and in the last fight. Drag it to move it."],
 		opt("counter", function() drawCounter() end))
-	sec:Check(R, -8, "Reset when a fight starts", "Entering combat starts a new count; the old one becomes \"Last\". "
-		.. "Off: the count runs on until you reset it.", opt("counterReset"))
-	local reset = sec:Button("Reset counter", 130, newFight, "Starts a new count; the current one becomes \"Last\". Also: right-click the counter.")
-	reset:SetPoint("TOPLEFT", L, -34)
+	sec:Check(R, -8, L["Reset when a fight starts"], L["Entering combat starts a new count; the old one becomes \"Last\". Off: the count runs on until you reset it."], opt("counterReset"))
+	local reset = sec:Button(L["Reset counter"], 130, newFight, L["Starts a new count; the current one becomes \"Last\". Also: right-click the counter."])
+	reset:SetPoint("TOPLEFT", LX, -34)
 
 	-- rebuff icon (Rebuff.lua)
 	win:Tab("rebuff")
-	if ns.RebuffOptions then ns.RebuffOptions(win, L, R) end
+	if ns.RebuffOptions then ns.RebuffOptions(win, LX, R) end
 	-- consumables: one tab in five pages (BencepoUI 34, Ben's design A, Dec 24; Rotation its own page, Dec 25): the tiles, the bar, the rotation,
 	-- the warnings and the profiles (Consumables.lua, ConsBar.lua, ConsProfiles.lua)
-	local consPages = win:Tab("cons"):SubTabs({ { "items", "Items", "bag" }, { "bar", "Bar", "grid" },
-		{ "rotate", "Rotation", "refresh" }, { "warn", "Warnings", "bell" }, { "profiles", "Profiles", "layers" } })
-	if ns.ConsOptions then ns.ConsOptions(win, L, R, consPages) end
+	local consPages = win:Tab("cons"):SubTabs({ { "items", L["Items"], "bag" }, { "bar", L["Bar"], "grid" },
+		{ "rotate", L["Rotation"], "refresh" }, { "warn", L["Warnings"], "bell" }, { "profiles", L["Profiles"], "layers" } })
+	if ns.ConsOptions then ns.ConsOptions(win, LX, R, consPages) end
 
 	win:Tab("look")
-	sec = win:Section("style", "Window", 56, "palette")
-	sec:Dropdown(L, -6, "Style", 200, UI:StyleChoices(true), function() return db.style or "logo" end, function(v)
+	sec = win:Section("style", L["Window"], 56, "palette")
+	sec:Dropdown(LX, -6, L["Style"], 200, UI:StyleChoices(true), function() return db.style or "logo" end, function(v)
 		if v == (db.style or "logo") then return end
 		db.style = v
 		UI:AskReload()
-	end, "Colours of ProcFlare's windows, alerts and counter. Blizzard keeps the game's look for the alerts. Applies after reloading the interface.")
-	sec:Text(R, -10, "A new style applies after reloading the interface (/reload).", 230)
+	end, L["Colours of ProcFlare's windows, alerts and counter. Blizzard keeps the game's look for the alerts. Applies after reloading the interface."])
+	sec:Text(R, -10, L["A new style applies after reloading the interface (/reload)."], 230)
 	sec:WindowLook(UI:Look(db))
 	-- the minimap switch sits here in every Bencepo addon (menu audit, Dec 25)
-	sec = win:Section("general", "General", 32, "gear")
-	sec:Check(L, -8, "Minimap button", "Show the ProcFlare button at the minimap.", opt("showMinimap", applyMinimap))
+	sec = win:Section("general", L["General"], 32, "gear")
+	sec:Check(LX, -8, L["Minimap button"], L["Show the ProcFlare button at the minimap."], opt("showMinimap", applyMinimap))
 	-- the import offer on new characters (BencepoUI 33); Export and Import sit in the footer
-	sec = win:Section("sharing", "Share settings", 32, "users")
-	sec:OfferCheck(L, -8)
+	sec = win:Section("sharing", L["Share settings"], 32, "users")
+	sec:OfferCheck(LX, -8)
 	-- Preview and Move icons are tiles on the Alerts page; the footer keeps Export and Import only
 	win:Footer()
 	win:SelectTab((db.uiTab) or "alerts")
@@ -1802,12 +1801,12 @@ local function registerSettings()
 	if not (Settings and Settings.RegisterVerticalLayoutCategory and Settings.RegisterAddOnCategory) then return end
 	local category, layoutCat = Settings.RegisterVerticalLayoutCategory(ADDON)
 	if layoutCat and CreateSettingsButtonInitializer then
-		layoutCat:AddInitializer(CreateSettingsButtonInitializer("ProcFlare has its own window", "Open", function()
+		layoutCat:AddInitializer(CreateSettingsButtonInitializer(L["ProcFlare has its own window"], L["Open"], function()
 			-- the game's options stay open under it: HideUIPanel from addon code taints the game's
 			-- panels (as closing the auction house did, BencepoUI minor 14)
 			local w = ensureWindow()
 			if w then w:Show() end
-		end, "Opens the ProcFlare window. It can be dragged anywhere and stays open while you play.", true))
+		end, L["Opens the ProcFlare window. It can be dragged anywhere and stays open while you play."], true))
 	end
 	Settings.RegisterAddOnCategory(category)
 end
@@ -1828,10 +1827,10 @@ local function registerMinimap()
 		end,
 		OnTooltipShow = function(tt)
 			tt:AddLine(ADDON)
-			tt:AddLine("|cffffffffLeft-click:|r options", 0.8, 0.8, 0.8)
-			tt:AddLine("|cffffffffShift-click:|r move / mute procs", 0.8, 0.8, 0.8)
-			tt:AddLine("|cffffffffRight-click:|r preview", 0.8, 0.8, 0.8)
-			if restricted then tt:AddLine("Buff details are hidden from addons right now, new procs may be missed.", 1, 0.5, 0.3, true) end
+			tt:AddLine(L["|cffffffffLeft-click:|r options"], 0.8, 0.8, 0.8)
+			tt:AddLine(L["|cffffffffShift-click:|r move / mute procs"], 0.8, 0.8, 0.8)
+			tt:AddLine(L["|cffffffffRight-click:|r preview"], 0.8, 0.8, 0.8)
+			if restricted then tt:AddLine(L["Buff details are hidden from addons right now, new procs may be missed."], 1, 0.5, 0.3, true) end
 		end,
 	})
 	db.minimap = db.minimap or {}

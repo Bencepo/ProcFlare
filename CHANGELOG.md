@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- German translation: on a German client the addon speaks German.
 ### Fixes
 
 - Paladin: ProcFlare now looks for Infusion of Light during combat too, so it should no longer wait until the fight ends (not yet confirmed in game).

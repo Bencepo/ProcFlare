@@ -1,6 +1,7 @@
 -- ProcFlare: the shared windows of BencepoUI 33 (Report a bug, What's new, settings strings and the
 -- import offer on new characters). Copyright (c) 2026 Bencepo. All rights reserved.
 local ADDON, ns = ...
+local L = ns.L
 
 -- What a settings string leaves out: histories, caches, positions, debug flags and what is kept per
 -- character name (that part moves with the new-character offer).
@@ -51,7 +52,7 @@ local function addProfiles(db, new)
 		if type(name) == "string" and type(profile) == "table" then
 			local free, n = name, 1
 			while have[free] ~= nil and not same(have[free], profile) do
-				free = name .. (n == 1 and " (imported)" or (" (imported %d)"):format(n))
+				free = name .. (n == 1 and L[" (imported)"] or L[" (imported %d)"]:format(n))
 				n = n + 1
 			end
 			if have[free] == nil then have[free] = copy(profile) end
@@ -106,9 +107,9 @@ function ns.ShareInit(db)
 				UI:SettingsApply(db, rest, sharedKeys())
 				addProfiles(db, data.consProfiles)
 			end,
-			labels = { ccSound = "Clearcasting sound", procSound = "Proc sound", scale = "Icon size",
-				maxDuration = "Longest proc", look = "Window look", muted = "Muted procs", procOpts = "Per proc settings",
-				rebuffOn = "Rebuff: buffs checked", consProfiles = "Consumables profiles" },
+			labels = { ccSound = L["Clearcasting sound"], procSound = L["Proc sound"], scale = L["Icon size"],
+				maxDuration = L["Longest proc"], look = L["Window look"], muted = L["Muted procs"], procOpts = L["Per proc settings"],
+				rebuffOn = L["Rebuff: buffs checked"], consProfiles = L["Consumables profiles"] },
 		},
 		offer = {
 			has = function() return ownPart(db, me) ~= nil end,
@@ -154,10 +155,13 @@ function ns.ShareInit(db)
 				local now = ownPart(db, me) or {}
 				-- a character's own profile is copied (ConsProfileAdopt), a shared one is used as it is
 				local new = p.profile or "Default"
-				if new == p.owner or new == "Default" then new = "copy of " .. new end
-				rows[#rows + 1] = { label = "Consumables profile", now = now.profile or "Default", new = new }
+				local shownNew = new == "Default" and L["Default"] or new
+				if new == p.owner or new == "Default" then shownNew = L["copy of %s"]:format(shownNew) end
+				local cur = now.profile or "Default"
+				rows[#rows + 1] = { label = L["Consumables profile"], now = cur == "Default" and L["Default"] or cur, new = shownNew }
 				if p.imbue and p.imbue[16] then
-					rows[#rows + 1] = { label = "Imbue main hand", now = (now.imbue and now.imbue[16]) or "AUTO", new = p.imbue[16] }
+					local function imbue(v) return (v == "AUTO" and L["AUTO"]) or (v == "LAST" and L["LAST"]) or v end
+					rows[#rows + 1] = { label = L["Imbue main hand"], now = imbue((now.imbue and now.imbue[16]) or "AUTO"), new = imbue(p.imbue[16]) }
 				end
 				return rows
 			end,

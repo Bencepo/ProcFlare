@@ -17,6 +17,7 @@
 -- their default are taken; nothing is run.
 
 local _, ns = ...
+local L = ns.L
 local format = string.format
 local ipairs, pairs, tonumber, tostring, type = ipairs, pairs, tonumber, tostring, type
 local tsort, tconcat = table.sort, table.concat
@@ -33,7 +34,10 @@ local PREFIX_EXPORT = "PFC1;"
 local db, PREFIX
 
 -- On Forever GetRealmName() is empty: the key ends in "-", the text shown leaves that out.
-local function shown(name) return (name:gsub("%-$", "")) end
+local function shown(name)
+	if name == "Default" then return L["Default"] end
+	return (name:gsub("%-$", ""))
+end
 local function charKey() return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?") end
 
 local function copy(v)
@@ -110,7 +114,7 @@ end
 
 local function switch(name)
 	if InCombatLockdown() then
-		print((PREFIX or "ProcFlare: ") .. "profiles change only out of combat.")
+		print((PREFIX or "ProcFlare: ") .. L["profiles change only out of combat."])
 		return false
 	end
 	save(current())
@@ -231,9 +235,9 @@ end
 
 -- A pasted line -> a profile table, or nil and why not. Values must match the type of the live setting.
 local function importString(text)
-	if type(text) ~= "string" then return nil, "nothing pasted" end
+	if type(text) ~= "string" then return nil, L["nothing pasted"] end
 	text = text:gsub("%s", "")
-	if text:sub(1, #PREFIX_EXPORT) ~= PREFIX_EXPORT then return nil, "not a ProcFlare consumables profile" end
+	if text:sub(1, #PREFIX_EXPORT) ~= PREFIX_EXPORT then return nil, L["not a ProcFlare consumables profile"] end
 	local p, n = {}, 0
 	for pair in text:sub(#PREFIX_EXPORT + 1):gmatch("[^;]+") do
 		local k, v = pair:match("^([%w_]+)=(.+)$")
@@ -246,35 +250,33 @@ local function importString(text)
 			end
 		end
 	end
-	if n == 0 then return nil, "no settings found" end
+	if n == 0 then return nil, L["no settings found"] end
 	return p
 end
 
 ---------------------------------------------------------------- settings
-function ns.ConsProfileOptions(win, L, R)
+function ns.ConsProfileOptions(win, LX, R)
 	local UI, T = ns.UI or (LibStub and LibStub("BencepoUI-1.0", true)), ns.T
-	local sec = win:Section("consprofiles", "Consumables profiles", 160, "layers")
-	sec:Dropdown(L, -6, "Profile", 200, function()
+	local sec = win:Section("consprofiles", L["Consumables profiles"], 160, "layers")
+	sec:Dropdown(LX, -6, L["Profile"], 200, function()
 		local items = {}
 		local me = charKey()
 		for _, name in ipairs(names()) do
-			items[#items + 1] = { name, name == me and (shown(name) .. " (own)") or shown(name) }
+			items[#items + 1] = { name, name == me and format(L["%s (own)"], shown(name)) or shown(name) }
 		end
 		return items
 	end, current, function(name) switch(name) end,
-		"The settings of the consumables warnings and bar this character uses. Each character has its own "
-		.. "profile, named after it; pick another one to share it. Items you chose in the bar's picker "
-		.. "and your own slots stay with the character.")
+		L["The settings of the consumables warnings and bar this character uses. Each character has its own profile, named after it; pick another one to share it. Items you chose in the bar's picker and your own slots stay with the character."])
 	local function ask(o)
 		if UI and UI.Confirm then UI:Confirm(T, o) end
 	end
-	local new = sec:Button("New", 90, function()
-		ask({ title = "ProcFlare", text = "Name of the new profile (a copy of the current one):", key = "procflare-profile",
-			accept = "Create", edit = { default = freeName("Profile"), max = 32 },
+	local new = sec:Button(L["New"], 90, function()
+		ask({ title = "ProcFlare", text = L["Name of the new profile (a copy of the current one):"], key = "procflare-profile",
+			accept = L["Create"], edit = { default = freeName(L["Profile"]), max = 32 },
 			onAccept = function(_, text)
 				local name = cleanName(text)
 				if name == "" or db.consProfiles[name] then
-					print((PREFIX or "ProcFlare: ") .. "that name is empty or taken.")
+					print((PREFIX or "ProcFlare: ") .. L["that name is empty or taken."])
 					return
 				end
 				save(current())
@@ -282,16 +284,16 @@ function ns.ConsProfileOptions(win, L, R)
 				for k, v in pairs(db.consProfiles[current()]) do db.consProfiles[name][k] = copy(v) end
 				switch(name)
 			end })
-	end, "A new profile, starting as a copy of the current one.", "layers")
+	end, L["A new profile, starting as a copy of the current one."], "layers")
 	new:SetPoint("TOPLEFT", R, -8)
-	local del = sec:Button("Delete", 90, function()
+	local del = sec:Button(L["Delete"], 90, function()
 		local name = current()
 		if name == DEFAULT or name == charKey() or db.consOwnMade[name] then
-			print((PREFIX or "ProcFlare: ") .. "\"Default\" and a character's own profile cannot be deleted.")
+			print((PREFIX or "ProcFlare: ") .. L["\"Default\" and a character's own profile cannot be deleted."])
 			return
 		end
-		ask({ title = "ProcFlare", text = "Delete the profile \"%s\"? Characters using it go back to their own profile.",
-			args = { name }, key = "procflare-profile", accept = "Delete",
+		ask({ title = "ProcFlare", text = L["Delete the profile \"%s\"? Characters using it go back to their own profile."],
+			args = { name }, key = "procflare-profile", accept = L["Delete"],
 			onAccept = function()
 				if not useOwn() then return end
 				db.consProfiles[name] = nil
@@ -304,37 +306,37 @@ function ns.ConsProfileOptions(win, L, R)
 				end
 				if ns.win then ns.win:Refresh() end
 			end })
-	end, "Deletes the current profile (not \"Default\" and not the character's own).", "trash")
+	end, L["Deletes the current profile (not \"Default\" and not the character's own)."], "trash")
 	del:SetPoint("TOPLEFT", R + 100, -8)
-	local exp = sec:Button("Export", 110, function()
-		ask({ title = "ProcFlare", text = "Copy this line (Ctrl+C) and share it:", key = "procflare-profile",
-			accept = "Done", edit = { default = exportString() } })
-	end, "The current profile as a line of text, to share or keep.", "export")
-	exp:SetPoint("TOPLEFT", L, -56)
-	local imp = sec:Button("Import", 110, function()
-		ask({ title = "ProcFlare", text = "Paste a profile line (Ctrl+V). It becomes a new profile.", key = "procflare-profile",
-			accept = "Import", edit = { default = "" },
+	local exp = sec:Button(L["Export"], 110, function()
+		ask({ title = "ProcFlare", text = L["Copy this line (Ctrl+C) and share it:"], key = "procflare-profile",
+			accept = L["Done"], edit = { default = exportString() } })
+	end, L["The current profile as a line of text, to share or keep."], "export")
+	exp:SetPoint("TOPLEFT", LX, -56)
+	local imp = sec:Button(L["Import"], 110, function()
+		ask({ title = "ProcFlare", text = L["Paste a profile line (Ctrl+V). It becomes a new profile."], key = "procflare-profile",
+			accept = L["Import"], edit = { default = "" },
 			onAccept = function(_, text)
 				local p, why = importString(text)
 				if not p then
-					print((PREFIX or "ProcFlare: ") .. "import failed: " .. why .. ".")
+					print((PREFIX or "ProcFlare: ") .. format(L["import failed: %s."], why))
 					return
 				end
-				local name = freeName("Imported")
+				local name = freeName(L["Imported"])
 				db.consProfiles[name] = p
-				if switch(name) then print((PREFIX or "ProcFlare: ") .. "imported as \"" .. name .. "\".") end
+				if switch(name) then print((PREFIX or "ProcFlare: ") .. format(L["imported as \"%s\"."], name)) end
 			end })
-	end, "A profile someone shared with you, as a new profile.", "copy")
-	imp:SetPoint("TOPLEFT", L + 120, -56)
-	local own = sec:Button("Use own", 110, function() useOwn() end,
-		"Back to this character's own profile (a copy of the current one if it has none).", "reset")
+	end, L["A profile someone shared with you, as a new profile."], "copy")
+	imp:SetPoint("TOPLEFT", LX + 120, -56)
+	local own = sec:Button(L["Use own"], 110, function() useOwn() end,
+		L["Back to this character's own profile (a copy of the current one if it has none)."], "reset")
 	own:SetPoint("TOPLEFT", R, -56)
-	local who = sec:Text(L, -104, "", 420)
+	local who = sec:Text(LX, -104, "", 420)
 	local function showWho()
 		local name, me = current(), charKey()
-		who:SetText("This character: " .. shown(me) .. "  |  Profile: " .. (name == me and "own" or ("\"" .. shown(name) .. "\" (shared)")))
+		who:SetText(format(L["This character: %s  |  Profile: %s"], shown(me), name == me and L["own"] or format(L["\"%s\" (shared)"], shown(name))))
 	end
 	showWho()
 	if win.OnRefresh then win:OnRefresh(showWho) end
-	sec:Text(L, -128, "Proc alerts and Rebuff keep their own settings.", 420)
+	sec:Text(LX, -128, L["Proc alerts and Rebuff keep their own settings."], 420)
 end
