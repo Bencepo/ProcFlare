@@ -854,7 +854,11 @@ function ns.ConsDebug()
 	print(p .. "  covered: " .. table.concat(covered, ",") .. "  up: " .. table.concat(up, ",") ..
 		"  weapon enchants: " .. tostring(weaponEnchants()))
 	for _, r in ipairs(list) do
-		print(p .. format("  missing: %s (%d) %s", itemName(r.id), r.id, r.reagent and ("low " .. r.count) or r.kind))
+		if r.id then
+			print(p .. format("  missing: %s (%d) %s", itemName(r.id), r.id, r.reagent and ("low " .. r.count) or r.kind))
+		else -- none in the bags
+			print(p .. "  missing: none in the bags " .. tostring(r.kind))
+		end
 	end
 	for _, r in ipairs(REAGENTS[CLASS] or {}) do
 		print(p .. format("  reagent: %s (%d) count=%d", itemName(r.item), r.item, itemCount(r.item)))
