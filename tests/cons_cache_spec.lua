@@ -61,6 +61,7 @@ _G.C_Spell = {
 local ns = { issecret = function() return false end }
 ns.AuraAt = function() return nil end
 ns.ConsBarQueue = function() queued = queued + 1 end
+assert(loadfile("Locales.lua"))("ProcFlare", ns)
 assert(loadfile("ConsKind.lua"))("ProcFlare", ns)
 assert(loadfile(FILE))("ProcFlare", ns)
 local db = { consGlow = true }

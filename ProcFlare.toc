@@ -1,6 +1,7 @@
 ## Interface: 16001
 ## Title: ProcFlare
 ## Notes: Lightweight proc alerts and rebuffs: big pulsing Clearcasting icon, small proc icons with countdown, and one click to keep your class buffs up in groups and battlegrounds.
+## Notes-deDE: Schlanke Proc-Alarme und Rebuffs: großes pulsierendes Freizaubern-Symbol, kleine Proc-Symbole mit Countdown und ein Klick, um deine Klassenbuffs in Gruppen und auf Schlachtfeldern aktiv zu halten.
 ## Author: Bencepo
 ## Version: @project-version@
 ## X-Website: https://bencepo.github.io/procflare/
@@ -16,6 +17,8 @@ Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
 Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
 Libs\BencepoUI\BencepoUI.lua
+Locales.lua
+Locales.deDE.lua
 ProcFlare.lua
 Rebuff.lua
 ConsKind.lua

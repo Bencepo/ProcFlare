@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- German translation: on a German client the addon speaks German.
 ### Fixes
 
 - A proc such as Crusader alerts every time again in combat, not only the first time in a fight.
