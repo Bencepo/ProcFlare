@@ -11,7 +11,9 @@
 -- Everything is read from the game: what an item does comes from its use spell (C_Item.GetItemSpell
 -- and the spell's description), what you already have from your buffs and the weapon. ProcFlare's own
 -- data is only which stats count for which role, WoW Forever's stacking rules and a short list of
--- class reagents. English game client: the stats are read from the description texts.
+-- class reagents. Any client language (Ben: by item and spell id): ConsData.lua and ConsKind.lua say what
+-- an item is; the stats come from the description, read with English words on English clients and with the
+-- game's own words (global strings, spell names) elsewhere.
 
 local ADDON, ns = ...
 local L = ns.L
@@ -77,8 +79,76 @@ local REAGENTS = {
 	SHAMAN = { { item = 17030, spells = { 20608 } } },                                       -- Ankh: Reincarnation
 	WARLOCK = { { item = 6265, spells = { 697, 693, 6201 }, half = true } },                -- Soul Shard: Voidwalker, Soulstone, Healthstone
 }
--- Names of the food buffs (Forever adds Nutritious Food and Drink next to Well Fed).
-local FED_NAMES = { ["Well Fed"] = true, ["Nutritious Food"] = true, ["Nutritious Drink"] = true }
+local LOCALE = GetLocale and GetLocale() or "enUS"
+local ENGLISH = LOCALE:find("^en") ~= nil
+local function spellName(id)
+	local n = id and C_Spell.GetSpellName and C_Spell.GetSpellName(id)
+	if n and readable(n) and n ~= "" then return n end
+end
+-- Names of the food buffs (Forever adds Nutritious Food and Drink next to Well Fed): the client's own, by
+-- spell id (ConsKind.lua), filled by loadNames().
+local FED_NAMES = ENGLISH and { ["Well Fed"] = true, ["Nutritious Food"] = true, ["Nutritious Drink"] = true } or {}
+-- use spell name -> kind (Kind.REF); words: the game's words for Kind.Read (nil on English clients)
+local refNames, words = {}, nil
+local namesDone = false
+local function loadNames()
+	if namesDone then return end
+	local all = true
+	for id, kind in pairs(Kind.REF) do
+		local n = spellName(id)
+		-- an id this client does not know stays without a name
+		if n then refNames[n] = kind else all = all and id > 1000000 end
+	end
+	for _, id in ipairs(Kind.FED_SPELLS) do
+		local n = spellName(id)
+		if n then FED_NAMES[n] = true end
+	end
+	if not ENGLISH then
+		local G = _G
+		words = Kind.Words({
+			stats = { { G.SPELL_STAT1_NAME, "STR" }, { G.SPELL_STAT2_NAME, "AGI" }, { G.SPELL_STAT3_NAME, "STA" },
+				{ G.SPELL_STAT4_NAME, "INT" }, { G.SPELL_STAT5_NAME, "SPI" }, { G.ARMOR, "ARMOR" },
+				{ G.ITEM_MOD_ATTACK_POWER_SHORT, "AP" }, { G.DEFENSE, "DEF" } },
+			sec = { G.INT_SPELL_DURATION_SEC, G.D_SECONDS }, min = { G.INT_SPELL_DURATION_MIN, G.D_MINUTES },
+			hour = { G.INT_SPELL_DURATION_HOURS, G.D_HOURS },
+			health = G.HEALTH, mana = G.MANA, fed = spellName(Kind.WELL_FED),
+		})
+	end
+	namesDone = all
+end
+-- the kind a use spell's name says
+local function refOf(spellId)
+	loadNames()
+	local n = spellName(spellId)
+	return n and refNames[n]
+end
+
+-- Buff spells of the items in ConsData.lua: spell id -> item id. An entry without a spell id is asked from
+-- the game (C_Item.GetItemSpell), again at most every 5 seconds while item data is still loading.
+local BUFF_KINDS = { FLASK = true, ELIXIR = true, JUJU = true, SCROLL = true, BUFFFOOD = true, CHILI = true, ALCOHOL = true }
+local buffItems, buffOpen, buffAt = {}, nil, nil
+local function buffItem(spellId)
+	if not buffOpen then
+		buffOpen = {}
+		for id, d in pairs(Kind.Items()) do
+			if BUFF_KINDS[d.kind] then buffOpen[id] = d end
+		end
+	end
+	if next(buffOpen) and (not buffAt or GetTime() - buffAt > 5) then
+		local first = not buffAt
+		buffAt = GetTime()
+		for id, d in pairs(buffOpen) do
+			local s = d.buff or d.spell
+			if not s and C_Item.GetItemSpell then s = select(2, C_Item.GetItemSpell(id)) end
+			if s and readable(s) then
+				buffItems[s], buffOpen[id] = id, nil
+			elseif first and C_Item.RequestLoadItemDataByID then
+				pcall(C_Item.RequestLoadItemDataByID, id)
+			end
+		end
+	end
+	return buffItems[spellId]
+end
 -- the weapon types for weightstones (blunt) and sharpening stones (the rest)
 local BLUNT = { [4] = true, [5] = true, [10] = true }
 
@@ -139,10 +209,11 @@ function ns.ConsUsableReset() wipe(usableTip) end
 local spellCache = {}
 local waiting = false
 local waitFor = {}
-local function effectOf(spellId)
+local function effectOf(spellId, itemId)
 	if not readable(spellId) then return nil end
 	local e = spellCache[spellId]
-	if e then return e end
+	-- on other clients the item adds what the words cannot say: read again once the item is known
+	if e and (not e.foreign or not itemId or e.item == itemId or not Kind.FACTS[itemId]) then return e end
 	local ok, desc = pcall(C_Spell.GetSpellDescription, spellId)
 	if not ok or not readable(desc) or desc == "" then
 		if not waitFor[spellId] and C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, spellId) end
@@ -151,7 +222,10 @@ local function effectOf(spellId)
 		return nil
 	end
 	waitFor[spellId] = nil
-	e = Kind.Parse(desc)
+	loadNames()
+	itemId = itemId or (words and buffItem(spellId))
+	e = Kind.Effect(desc, words, itemId)
+	e.item = itemId
 	spellCache[spellId] = e
 	return e
 end
@@ -259,13 +333,14 @@ local ownSpells = {}  -- use spell id of an item in the bags -> its entry
 
 -- The kind of a consumable for the warnings (ConsKind.lua, Kind.Watch): FLASK, ELIXIR, SCROLL, FOOD, CHILI,
 -- ALCOHOL, WEAPON, HEALPOT, MANAPOT, BOMB, or nil.
-local function kindOf(id, e)
+local function kindOf(id, e, spell)
 	local _, _, _, _, _, classId, subId = getItemInfoInstant(id)
-	return Kind.Watch(id, e, classId, subId, itemName(id))
+	-- English item names are the last fallback, on English clients only
+	return Kind.Watch(id, e, classId, subId, ENGLISH and itemName(id) or "", refOf(spell))
 end
 
 -- What the bar (ConsBar.lua) shares with the watcher.
-ns.Cons = { effectOf = effectOf, kindOf = kindOf, usable = usable, itemName = itemName, itemIcon = itemIcon,
+ns.Cons = { effectOf = effectOf, kindOf = kindOf, refOf = refOf, english = ENGLISH, usable = usable, itemName = itemName, itemIcon = itemIcon,
 	itemCount = itemCount, FED_NAMES = FED_NAMES, BLUNT = BLUNT, want = function() return ROLE_STATS[role()] end }
 
 -- One short line for what an item does, for the bar's picker (design B): "+20 Str · 15 min",
@@ -287,13 +362,16 @@ do
 	function ns.Cons.effectLine(e)
 		if type(e) ~= "table" or type(e.text) ~= "string" then return nil end
 		local d, parts = e.text, {}
-		local names = {}
+		local shown = {}
 		for _, k in ipairs(ORDER) do
-			if e.stats[k] and #names < 3 then names[#names + 1] = SHORT[k] end
+			if e.stats[k] and #shown < 3 then shown[#shown + 1] = SHORT[k] end
 		end
-		if #names > 0 then
+		if #shown > 0 then
 			local n = d:match("by (%d+)") or d:match("gain (%d+)") or d:match("increases? [%a%s]-(%d+)")
-			parts[1] = (n and ("+" .. n .. " ") or "") .. table.concat(names, "/")
+			if e.foreign then n = e.amount end
+			parts[1] = (n and ("+" .. n .. " ") or "") .. table.concat(shown, "/")
+		elseif e.foreign then
+			if e.lo then parts[1] = e.lo .. "-" .. e.hi .. " " .. e.res end
 		else
 			local a, b, what = d:match("restores (%d+) to (%d+) (%a+)")
 			if a then
@@ -323,14 +401,15 @@ local function scanBags()
 			local id = C_Container.GetContainerItemID(bag, slot)
 			if readable(id) and not bagItems[id] then
 				local _, spell = getItemSpell(id)
-				local e = readable(spell) and effectOf(spell)
-				local kind = e and kindOf(id, e)
+				local e = readable(spell) and effectOf(spell, id)
+				local kind = e and kindOf(id, e, spell)
 				if kind and usable(id, bag, slot) then
 					local level = select(4, getItemInfo(id))
 					bagItems[id] = { id = id, spell = spell, kind = kind, effect = e, level = tonumber(level) or 0 }
 					ownSpells[spell] = bagItems[id]
 					-- remembered, so the buff still counts as an elixir once the last one is used
 					if kind == "ELIXIR" and db and db.consElixirSpells then db.consElixirSpells[spell] = true end
+					if kind == "FLASK" and db and db.consFlaskSpells then db.consFlaskSpells[spell] = true end
 				end
 			end
 		end
@@ -343,6 +422,7 @@ local cover, have = {}, {}
 local function readBuffs(renewAt)
 	wipe(cover)
 	wipe(have)
+	loadNames()
 	local now = GetTime()
 	for i = 1, 40 do
 		local a = ns.AuraAt("player", i, "HELPFUL")
@@ -356,25 +436,60 @@ local function readBuffs(renewAt)
 		-- your own consumables count as missing a little before they run out (Rebuff below)
 		if not (mine and left < renewAt) then
 			local kind = mine and mine.kind
+			local item = buffItem(a.spellId)
 			if not kind then
-				if a.name:find("Flask", 1, true) then kind = "FLASK"
-				elseif FED_NAMES[a.name] or (a.duration >= 840 and a.duration <= 905) then kind = "FOOD" end
+				local d = Kind.Item(item)
+				local known = d and Kind.WATCH_OF[d.kind]
+				if known == "FLASK" or (db and db.consFlaskSpells and db.consFlaskSpells[a.spellId])
+					or (ENGLISH and a.name:find("Flask", 1, true)) then
+					kind = "FLASK"
+				elseif known == "FOOD" or known == "CHILI" or known == "ALCOHOL" then
+					kind = known
+				elseif FED_NAMES[a.name] or (a.duration >= 840 and a.duration <= 905) then
+					kind = "FOOD"
+				elseif known == "ELIXIR" then
+					kind = "ELIXIR"
+				end
 			end
 			if kind == "FLASK" or kind == "FOOD" or kind == "CHILI" or kind == "ALCOHOL" then
 				have[kind] = true
 			else
 				-- an elixir of yours, one seen in your bags before, or one named so: no empty Elixir button
 				if kind == "ELIXIR" or (not kind and ((db and db.consElixirSpells and db.consElixirSpells[a.spellId])
-					or a.name:find("Elixir", 1, true))) then
+					or (ENGLISH and a.name:find("Elixir", 1, true)))) then
 					have.ELIXIR = true
 				end
 				-- elixirs, scrolls and class buffs: one effect per stat
-				local e = effectOf(a.spellId)
+				local e = effectOf(a.spellId, item)
 				if e then for k in pairs(e.stats) do cover[k] = true end end
 			end
 		end
 	end
 	return true
+end
+
+-- A timed line of a weapon's tooltip ("Sharpened +8 (29 min)"): the game's own formats on other clients.
+local enchantTimes
+local function timedLine(t)
+	if not enchantTimes then
+		enchantTimes = { "%(%d+ min%)", "%(%d+ sec%)", "%(%d+ hour" }
+		if not ENGLISH then
+			for _, key in ipairs({ "ITEM_ENCHANT_TIME_LEFT_MIN", "ITEM_ENCHANT_TIME_LEFT_SEC", "ITEM_ENCHANT_TIME_LEFT_HOURS",
+				"ITEM_ENCHANT_TIME_LEFT_DAYS" }) do
+				-- "%s (%d Min.)" -> the part from the bracket up to the unit
+				local f = _G[key]
+				local tail = type(f) == "string" and f:match("%%s%s*(.+)$")
+				if tail then
+					tail = tail:gsub("|4.*$", ""):gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%d", "%%d+")
+					enchantTimes[#enchantTimes + 1] = tail
+				end
+			end
+		end
+	end
+	for _, p in ipairs(enchantTimes) do
+		if t:find(p) then return true end
+	end
+	return false
 end
 
 -- Temporary enchants on the main hand: 0, 1 or 2 (an imbue or poison next to an oil or stone,
@@ -388,7 +503,7 @@ local function weaponEnchants()
 	local n = 0
 	for _, line in ipairs(data.lines) do
 		local t = line.leftText
-		if readable(t) and (t:find("%(%d+ min%)") or t:find("%(%d+ sec%)") or t:find("%(%d+ hour")) then n = n + 1 end
+		if readable(t) and timedLine(t) then n = n + 1 end
 	end
 	return max(n, has and 1 or 0)
 end
@@ -460,9 +575,7 @@ local function evaluate()
 	if on("WEAPON") and enchants and enchants < (IMBUE_CLASS[CLASS] and 2 or 1) then
 		local _, _, _, _, _, _, wsub = getItemInfoInstant(weapon)
 		for _, it in ipairs(list) do
-			local t = it.effect.text
-			local fits = not ((t:find("blunt", 1, true) and not BLUNT[wsub]) or (t:find("sharp", 1, true) and BLUNT[wsub]))
-			if it.kind == "WEAPON" and fits and useful(it) then
+			if it.kind == "WEAPON" and Kind.Fits(it.effect, BLUNT[wsub]) and useful(it) then
 				add({ id = it.id, kind = "WEAPON", missing = it.effect.stats })
 				break
 			end
@@ -688,6 +801,8 @@ function ns.ConsInit(saved, prefix)
 		if db[k] == nil then db[k] = v end
 	end
 	if type(db.consElixirSpells) ~= "table" then db.consElixirSpells = {} end
+	if type(db.consFlaskSpells) ~= "table" then db.consFlaskSpells = {} end
+	loadNames()
 	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "READY_CHECK", "SPELLS_CHANGED",
 		"GROUP_ROSTER_UPDATE", "CHARACTER_POINTS_CHANGED", "PLAYER_ROLES_ASSIGNED", "SPELL_DATA_LOAD_RESULT",
 		"PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "UPDATE_FACTION" }) do

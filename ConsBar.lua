@@ -135,10 +135,10 @@ end
 -- Kept per item (the use spell's text is cached as well): kinds are only worked out again for items
 -- whose name had not loaded yet.
 local kindCache = {}
-local function kindOf(id, e, classId, subId, name)
+local function kindOf(id, e, classId, subId, name, spell)
 	local k = kindCache[id]
 	if k ~= nil then return k or nil end
-	k = Kind.Bar(id, e, classId, subId, name)
+	k = Kind.Bar(id, e, classId, subId, C.english and name or "", C.refOf(spell))
 	if C_Item.GetItemNameByID and C_Item.GetItemNameByID(id) then kindCache[id] = k or false end
 	return k
 end
@@ -154,7 +154,7 @@ local function better(want)
 		for k in pairs(b.effect.stats) do if want[k] then ub = true end end
 		if ua ~= ub then return ua end
 		-- food: Well Fed before plain food
-		local fa, fb = a.effect.text:find("well fed", 1, true) ~= nil, b.effect.text:find("well fed", 1, true) ~= nil
+		local fa, fb = Kind.Fed(a.effect), Kind.Fed(b.effect)
 		if fa ~= fb then return fa end
 		if a.level ~= b.level then return a.level > b.level end
 		return a.id < b.id
@@ -174,15 +174,13 @@ local function scan()
 			if readable(id) and not items[id] then
 				local _, spell = C_Item.GetItemSpell(id)
 				if readable(spell) then
-					local e = C.effectOf(spell)
+					local e = C.effectOf(spell, id)
 					if not e then
 						pending = true
 					else
 						local _, _, _, _, _, classId, subId = C_Item.GetItemInfoInstant(id)
-						local kind = kindOf(id, e, classId, subId, C.itemName(id))
-						local t = e.text
-						if kind == "WEAPON" and wsub and ((t:find("blunt", 1, true) and not C.BLUNT[wsub])
-							or (t:find("sharp", 1, true) and C.BLUNT[wsub])) then
+						local kind = kindOf(id, e, classId, subId, C.itemName(id), spell)
+						if kind == "WEAPON" and wsub and not Kind.Fits(e, C.BLUNT[wsub]) then
 							kind = nil
 						end
 						if kind and C.usable(id, bag, slot) then

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - German translation: on a German client the addon speaks German.
+- Consumables, their buffs and procs are recognised by item and spell ID, so they work on every client language.
 ### Fixes
 
 - Paladin: ProcFlare now looks for Infusion of Light during combat too, so it should no longer wait until the fight ends (not yet confirmed in game).

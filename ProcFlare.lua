@@ -86,6 +86,12 @@ for _, key in ipairs({ "ALL", CLASS }) do
 	for _, id in ipairs(WATCH[key] or EMPTY) do watchList[#watchList + 1] = id end
 end
 
+-- ProcData.lua: what the data table says about a buff (nil: nothing, or another class's).
+function ns.ProcInfo(id)
+	local info = ns.ProcData and ns.ProcData[id]
+	if info and (not info.class or info.class == CLASS) then return info end
+end
+
 -- ProcFlare's own sounds, in four volume steps each (Sounds/<name>_<volume>.ogg).
 local SOUND_FILES = {
 	[-1] = "chime", [-2] = "ping",
@@ -163,7 +169,7 @@ local function guessPack()
 	return 2
 end
 
-local CC_NAME = spellName(BIG_PROC.id) or BIG_PROC.label
+local CC_NAME = spellName(BIG_PROC.id) -- the client's own name, never the English label
 
 ---------------------------------------------------------------- frames
 local anchor = CreateFrame("Frame", "ProcFlareAnchor", UIParent)
@@ -236,7 +242,7 @@ end
 local cc = ns.BigIcon(BIG_COLOR, { min(BIG_COLOR[1] + 0.1, 1), min(BIG_COLOR[2] + 0.05, 1), 1 })
 cc:SetAllPoints()
 cc.icon:SetTexture(spellIcon(BIG_PROC.id))
-cc.label:SetText(CC_NAME)
+cc.label:SetText(CC_NAME or "")
 local pulse = cc.pulse
 
 -- Screen-edge flash.
@@ -635,7 +641,18 @@ end
 
 local function isProc(a, now, onTarget)
 	if not db.procs or db.muted[a.spellId] then return false end
-	if a.watched then return true end
+	-- a buff (on the target: a debuff) ProcData.lua lists, from an item, talent or enchant, unless you just
+	-- cast it yourself
+	local info = ns.ProcInfo(a.spellId)
+	if info and (info.debuff == true) ~= (onTarget == true) then info = nil end
+	if a.watched and not a.data then return true end
+	if info then
+		local own = a.name and recentCasts[a.name]
+		if own and now - own < 1.5 then return false end
+		if a.watched then return true end
+		local left = a.duration
+		return left ~= nil and left > 0 and left <= max(db.maxDuration, info.dur or 0)
+	end
 	local d = a.duration
 	if not d or d <= 0 or d > db.maxDuration then return false end
 	if db.onlyMine and not onTarget and not a.isFromPlayerOrPlayerPet then return false end
@@ -813,6 +830,72 @@ local function isOwnSpell(id)
 	return false
 end
 
+-- The buffs asked for by id while details are hidden: the class's list (WATCH) and those of ProcData.lua
+-- whose source you have: a talent known, an enchant on your gear (also a temporary one on a weapon) or an
+-- item equipped. Built on talent, spell book and equipment changes, never per scan.
+local function knows(id)
+	if isOwnSpell(id) then return true end
+	---@diagnostic disable-next-line: deprecated
+	return IsPlayerSpell ~= nil and IsPlayerSpell(id) and true or false
+end
+
+local function readGear()
+	local items, enchants = {}, {}
+	for slot = 1, 19 do
+		local item = GetInventoryItemID and GetInventoryItemID("player", slot)
+		if item and not issecret(item) then items[item] = true end
+		local link = GetInventoryItemLink and GetInventoryItemLink("player", slot)
+		if link and not issecret(link) then
+			local enchant = tonumber(link:match("item:%d+:(%d+)"))
+			if enchant then enchants[enchant] = true end
+		end
+	end
+	if GetWeaponEnchantInfo then
+		local hasMain, _, _, main, hasOff, _, _, off = GetWeaponEnchantInfo()
+		if not issecret(hasMain) and hasMain and not issecret(main) and main then enchants[main] = true end
+		if not issecret(hasOff) and hasOff and not issecret(off) and off then enchants[off] = true end
+	end
+	return items, enchants
+end
+
+local function hasAny(ids, has)
+	for _, id in ipairs(ids or EMPTY) do
+		if has[id] then return true end
+	end
+	return false
+end
+
+local dataWatch = {} -- ids from ProcData.lua alone
+function ns.BuildWatch()
+	wipe(watchList)
+	wipe(dataWatch)
+	local seen = {}
+	for _, key in ipairs({ "ALL", CLASS }) do
+		for _, id in ipairs(WATCH[key] or EMPTY) do
+			if not seen[id] then seen[id], watchList[#watchList + 1] = true, id end
+		end
+	end
+	local items, enchants = readGear()
+	local more = {}
+	for id in pairs(ns.ProcData or EMPTY) do
+		local info = ns.ProcInfo(id)
+		-- debuffs sit on the target: not among your buffs
+		if info and not info.debuff and not seen[id] then
+			local have = hasAny(info.enchants, enchants) or hasAny(info.items, items)
+			for _, talent in ipairs(info.talents or EMPTY) do
+				if have then break end
+				have = knows(talent)
+			end
+			if have and not isOwnSpell(id) then more[#more + 1] = id end
+		end
+	end
+	tsort(more)
+	for _, id in ipairs(more) do
+		dataWatch[id], watchList[#watchList + 1] = true, id
+	end
+	return watchList
+end
+
 -- Clearcasting while buff details are hidden. Several ways, the first that works wins.
 local overlayCC = false -- the game's own proc glow reported Clearcasting
 local probeCost = {}    -- spell name -> highest cost seen
@@ -832,7 +915,7 @@ local hiddenCCResult = { auraInstanceID = -10 }
 local function buildProbes()
 	local c = ns.castProc
 	if c then
-		c.name = spellName(c.id) or c.label
+		c.name = spellName(c.id)
 		-- learnt again after a talent change; never in a fight, where the proc may be up
 		if not InCombatLockdown() then c.ratio = nil end
 	end
@@ -872,7 +955,7 @@ local function hiddenCC()
 	-- direct lookup by this class's big-proc spell ID
 	local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, BIG_PROC.id)
 	local okN, aN = false, nil
-	if not (ok and a) and C_UnitAuras.GetAuraDataBySpellName then
+	if not (ok and a) and CC_NAME and C_UnitAuras.GetAuraDataBySpellName then
 		okN, aN = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", CC_NAME, "HELPFUL")
 	end
 	if ok and a then
@@ -912,19 +995,20 @@ local function hiddenCC()
 	return hiddenCCResult, source
 end
 
--- A proc that makes one spell faster but not instant (#60): Infusion of Light takes 0.5 or 1 s off
--- Holy Light. Its buff id is not confirmed, so it goes by name (426065 is the talent: name, icon and
--- the id the proc is listed under). With the buff hidden, Holy Light's cast time against Flash of
--- Light's tells (haste changes both alike). On ns: this file is close to Lua's 200 locals per chunk.
-ns.castProc = ({ PALADIN = { id = 426065, label = "Infusion of Light", spell = 635, ref = 19750 } })[CLASS]
+-- A proc that makes one spell faster but not instant (#60): Infusion of Light (talent 426065) puts buff
+-- 437063 on you (client data 1.60.1: 15 s, Holy Light 1 s faster). The buff is asked for by id, also in
+-- combat; should the game give nothing there, the proc glow tells, then Holy Light's cast time against
+-- Flash of Light's (haste changes both alike). On ns: this file is close to Lua's 200 locals per chunk.
+ns.castProc = ({ PALADIN = { id = 437063, spell = 635, ref = 19750 } })[CLASS]
 
 -- Returns how the proc was found (nil: not up) and, if the game tells, when it runs out.
 function ns.CastProcSource(c)
-	local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", c.name, "HELPFUL")
+	local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, c.id)
 	-- issecret first: even testing a secret value for truth is an error in combat
 	if ok and not issecret(a) and a then
 		local e = a.expirationTime
-		if not issecret(e) and e and e > 0 then return "spell name", e end
+		if not issecret(e) and e and e > 0 then return "spell id", e end
+		return "spell id"
 	end
 	if c.glow then return "proc glow" end
 	local slow, fast = castTimeOf(spellName(c.spell)), castTimeOf(spellName(c.ref))
@@ -937,17 +1021,18 @@ end
 
 -- Puts the proc among the player's buffs, also while the game hides it.
 function ns.AddCastProc(c, present)
+	c.name = c.name or spellName(c.id)
 	local real
 	for _, a in pairs(present) do
 		-- the buff itself, readable out of combat: listed under the same id, so it alerts only once
-		if a.name == c.name and a.expirationTime and a.expirationTime > 0 then
-			a.spellId, a.castProc, real = c.id, true, true
+		if a.spellId == c.id and a.expirationTime and a.expirationTime > 0 then
+			a.castProc, real = true, true
 		end
 	end
 	local source, exp
 	if real then source = "buff" else source, exp = ns.CastProcSource(c) end
 	if db.debug and source ~= c.last then
-		print(PREFIX .. c.name .. (source and (" on (" .. source .. ")") or " off"))
+		print(PREFIX .. tostring(c.name or c.id) .. (source and (" on (" .. source .. ")") or " off"))
 	end
 	c.last = source
 	if source and not real then
@@ -1061,6 +1146,7 @@ local function scanPlayer(now)
 				if ok and a then
 					local key = "w" .. id
 					present[key] = { auraInstanceID = key, spellId = id, icon = spellIcon(id), name = spellName(id), watched = true,
+						data = dataWatch[id],
 						expirationTime = (not issecret(a.expirationTime)) and a.expirationTime or nil }
 				end
 			end
@@ -1950,20 +2036,28 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 		-- The game's own proc glow and ability usability change with Clearcasting / reactives.
 		local extraEvents = { "SPELL_ACTIVATION_OVERLAY_SHOW", "SPELL_ACTIVATION_OVERLAY_HIDE",
 			"SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
-			"SPELLS_CHANGED", "PLAYER_REGEN_DISABLED" }
+			"SPELLS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_EQUIPMENT_CHANGED",
+			"TRAIT_CONFIG_UPDATED", "CHARACTER_POINTS_CHANGED" }
 		if HAS_USABLE_CLASS then
 			extraEvents[#extraEvents + 1] = "SPELL_UPDATE_USABLE"
 			extraEvents[#extraEvents + 1] = "ACTIONBAR_UPDATE_USABLE"
 		end
+		-- temporary weapon enchants (oils, stones, imbues) change without an equipment change
+		pcall(self.RegisterUnitEvent, self, "UNIT_INVENTORY_CHANGED", "player")
 		for _, e in ipairs(extraEvents) do
 			pcall(self.RegisterEvent, self, e)
 		end
 	elseif event == "SPELLS_CHANGED" then
 		buildReactives()
 		buildProbes()
+		ns.BuildWatch()
+	elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "TRAIT_CONFIG_UPDATED"
+		or event == "CHARACTER_POINTS_CHANGED" or event == "UNIT_INVENTORY_CHANGED" then
+		ns.BuildWatch()
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		buildReactives()
 		buildProbes()
+		ns.BuildWatch()
 		baseline = true
 		targetBaseline = true
 		queueScan(true, true, true)
@@ -1990,7 +2084,7 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 	elseif event == "SPELL_ACTIVATION_OVERLAY_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" then
 		if db.debug then print(PREFIX .. event .. " " .. tostring(not issecret(arg1) and arg1 or "?")) end
 		local wantP, wantR = false, false
-		if HAS_BIG and arg1 and not issecret(arg1) and (CC_SET[arg1] or spellName(arg1) == CC_NAME) then
+		if HAS_BIG and arg1 and not issecret(arg1) and (CC_SET[arg1] or (CC_NAME and spellName(arg1) == CC_NAME)) then
 			overlayCC = true
 			wantP = true
 		end
@@ -2006,7 +2100,7 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 		if wantP or wantR then queueScan(wantP, false, wantR) end
 	elseif event == "SPELL_ACTIVATION_OVERLAY_HIDE" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
 		local wantP, wantR = false, false
-		if HAS_BIG and (not arg1 or issecret(arg1) or CC_SET[arg1] or spellName(arg1) == CC_NAME) then
+		if HAS_BIG and (not arg1 or issecret(arg1) or CC_SET[arg1] or (CC_NAME and spellName(arg1) == CC_NAME)) then
 			overlayCC = false
 			wantP = true
 		end
