@@ -3,6 +3,7 @@
 local _, ns = ...
 ns.WhatsNew = {
 	{ "h", "Fixes" },
+	{ 1, "Paladin: ProcFlare now looks for Infusion of Light during combat too, so it should no longer wait until the fight ends (not yet confirmed in game)." },
 	{ 1, "A proc such as Crusader alerts every time again in combat, not only the first time in a fight." },
 	{ 1, "Own slots on the consumables bar can be added again: right-click the empty slot while placing the bar (\"Move icons\" or Edit Mode)." },
 	{ 1, "The consumables bar switched off in combat disappears when the fight ends." },
@@ -13,4 +14,4 @@ ns.WhatsNew = {
 	{ 1, "Consumables profiles: your character's name shows without a dash at the end." },
 	{ 1, "Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once." },
 }
-ns.WhatsNewSum = "b13a92d8"
+ns.WhatsNewSum = "3135c7f2"
