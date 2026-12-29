@@ -7,8 +7,13 @@ local ADDON, ns = ...
 local NOT_SHARED = {
 	procLog = true, seen = true, consElixirSpells = true, rebuffMemory = true, consBarChars = true,
 	consProfileOf = true, consOwnMade = true, rebuffImbue = true, debug = true, packPicked = true, ownSounds = true,
-	shareChars = true, minimap = true,
+	shareChars = true, minimap = true, consRotSpells = true,
+	-- BencepoUI's own window state (it leaves these out itself; our own apply needs to as well)
+	errors = true, whatsNewSeen = true, whatsNewOff = true, offerOff = true, offerSkip = true,
+	uiSections = true, uiTab = true, uiPage = true,
 }
+-- settings that are not saved until first used: listed all the same, so an import can bring them
+local OPTIONAL = { "procOpts", "style", "pack", "consBarBgColor", "consBarBorderColor" }
 
 local function charKey() return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?") end
 
@@ -29,6 +34,31 @@ local function ownPart(db, key)
 	return { profile = profile, imbue = copy(imbue) }
 end
 
+local function same(a, b)
+	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+	for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+	for k in pairs(b) do if a[k] == nil then return false end end
+	return true
+end
+
+-- Imported consumables profiles only add to the ones here (Ben, Dec 27): none is replaced or removed.
+-- A name already taken by another setup gets " (imported)", then " (imported 2)" and so on.
+local function addProfiles(db, new)
+	if type(new) ~= "table" then return end
+	db.consProfiles = type(db.consProfiles) == "table" and db.consProfiles or {}
+	local have = db.consProfiles
+	for name, profile in pairs(new) do
+		if type(name) == "string" and type(profile) == "table" then
+			local free, n = name, 1
+			while have[free] ~= nil and not same(have[free], profile) do
+				free = name .. (n == 1 and " (imported)" or (" (imported %d)"):format(n))
+				n = n + 1
+			end
+			if have[free] == nil then have[free] = copy(profile) end
+		end
+	end
+end
+
 function ns.Trail(text)
 	local UI = LibStub and LibStub("BencepoUI-1.0", true)
 	if UI and UI.Trail then UI:Trail(ADDON, text) end
@@ -40,6 +70,21 @@ function ns.ShareInit(db)
 	local me, _, class = charKey(), UnitClass("player")
 	db.shareChars = type(db.shareChars) == "table" and db.shareChars or {}
 	local chars = db.shareChars
+	local function sharedKeys()
+		local list = {}
+		for k, v in pairs(db) do
+			local t = type(v)
+			if type(k) == "string" and not NOT_SHARED[k] and not k:lower():find("pos") and not k:lower():find("point")
+				and (t == "boolean" or t == "number" or t == "string" or t == "table") then
+				list[#list + 1] = k
+			end
+		end
+		for _, k in ipairs(OPTIONAL) do
+			if db[k] == nil then list[#list + 1] = k end
+		end
+		table.sort(list)
+		return list
+	end
 	UI:Register(ADDON, {
 		sv = db,
 		theme = function() return (ns.win and ns.win.T) or ns.T end,
@@ -49,17 +94,17 @@ function ns.ShareInit(db)
 		share = {
 			version = 1,
 			db = function() return db end,
-			keys = function()
-				local list = {}
-				for k, v in pairs(db) do
-					local t = type(v)
-					if type(k) == "string" and not NOT_SHARED[k] and not k:lower():find("pos") and not k:lower():find("point")
-						and (t == "boolean" or t == "number" or t == "string" or t == "table") then
-						list[#list + 1] = k
-					end
+			keys = sharedKeys,
+			apply = function(data)
+				-- a sound is a number or a SharedMedia name: SettingsApply skips a change of type
+				for _, k in ipairs({ "ccSound", "procSound" }) do
+					local v = data[k]
+					if type(v) == "number" or type(v) == "string" then db[k] = v end
 				end
-				table.sort(list)
-				return list
+				local rest = {}
+				for k, v in pairs(data) do if k ~= "consProfiles" then rest[k] = v end end
+				UI:SettingsApply(db, rest, sharedKeys())
+				addProfiles(db, data.consProfiles)
 			end,
 			labels = { ccSound = "Clearcasting sound", procSound = "Proc sound", scale = "Icon size",
 				maxDuration = "Longest proc", look = "Window look", muted = "Muted procs", procOpts = "Per proc settings",

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.0.1
+
+### Fixes
+
+- Paladin: ProcFlare now looks for Infusion of Light during combat too, so it should no longer wait until the fight ends (not yet confirmed in game).
+- A proc such as Crusader alerts every time again in combat, not only the first time in a fight.
+- Own slots on the consumables bar can be added again: right-click the empty slot while placing the bar ("Move icons" or Edit Mode).
+- The consumables bar switched off in combat disappears when the fight ends.
+- Less CPU in dungeons and raids: ProcFlare no longer rebuilds the consumables bar every second for spells without a text.
+- Share settings: Import brings over per proc settings, bar colours and SharedMedia sounds, and no longer lists internal data.
+- Role "Automatic" and the first sound pack read your talents on WoW Forever's new talent system (before, a tank warrior or a feral druid without a group role got the consumables of the first tree).
+- Share settings: Import only adds consumables profiles; yours are never replaced or removed. A name you already use gets "(imported)".
+- Consumables profiles: your character's name shows without a dash at the end.
+- /pfl cons no longer stops with a Lua error when an elixir, flask or food is missing.
+- Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once.
+
 ## 2.0.0
 
 ProcFlare 2.0: a consumables bar with warnings and a potion rotation, Rebuff for every class, settings per proc, a new look for the alerts and the settings, and fixes for taint and the rebuff icon.

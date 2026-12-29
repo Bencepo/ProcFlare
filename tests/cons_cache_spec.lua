@@ -117,5 +117,11 @@ if FILE == "Consumables.lua" then
 	eq(ns.Cons.usable(13001, 0, 1), false, "red line")
 	C_TooltipInfo.GetBagItem = get
 	eq(ns.Cons.usable(13001, 0, 1), false, "red line kept")
+	-- a spell that never gets a text: the timed retry gives up
+	bags[#bags + 1] = 14998
+	local after = 0
+	C_Timer.After = function() after = after + 1 end
+	for _ = 1, 50 do ns.ConsMissing() end
+	eq(after, 10, "retries for a text that never comes")
 	print("cons_cache_spec: ok")
 end

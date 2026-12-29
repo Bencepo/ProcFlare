@@ -158,15 +158,7 @@ local MELEE_TREE = { DRUID = 2, SHAMAN = 2 } -- Feral Combat, Enhancement
 local function guessPack()
 	if MELEE_CLASS[CLASS] then return 1 end
 	local tree = MELEE_TREE[CLASS]
-	if tree and GetTalentTabInfo then
-		local best, bestPoints = nil, 0
-		for i = 1, 3 do
-			local ok, _, _, p4, _, p6 = pcall(GetTalentTabInfo, i)
-			local points = ok and ((type(p4) == "number" and p4) or (type(p6) == "number" and p6)) or 0
-			if not issecret(points) and points > bestPoints then best, bestPoints = i, points end
-		end
-		if best == tree then return 1 end
-	end
+	if tree and ns.BestTree and ns.BestTree() == tree then return 1 end -- Consumables.lua
 	return 2
 end
 
@@ -837,6 +829,12 @@ local hiddenCCResult = { auraInstanceID = -10 }
 
 -- the names of the probe spells the player knows (on SPELLS_CHANGED)
 local function buildProbes()
+	local c = ns.castProc
+	if c then
+		c.name = spellName(c.id) or c.label
+		-- learnt again after a talent change; never in a fight, where the proc may be up
+		if not InCombatLockdown() then c.ratio = nil end
+	end
 	for _, set in ipairs({ { PROBES[CLASS], knownCostProbes }, { CAST_PROBES[CLASS], knownCastProbes } }) do
 		local list = set[2]
 		wipe(list)
@@ -911,6 +909,51 @@ local function hiddenCC()
 	if not source then return nil end
 	hiddenCCResult.auraInstanceID, hiddenCCResult.expirationTime, hiddenCCResult.applications = -10, exp, apps
 	return hiddenCCResult, source
+end
+
+-- A proc that makes one spell faster but not instant (#60): Infusion of Light takes 0.5 or 1 s off
+-- Holy Light. Its buff id is not confirmed, so it goes by name (426065 is the talent: name, icon and
+-- the id the proc is listed under). With the buff hidden, Holy Light's cast time against Flash of
+-- Light's tells (haste changes both alike). On ns: this file is close to Lua's 200 locals per chunk.
+ns.castProc = ({ PALADIN = { id = 426065, label = "Infusion of Light", spell = 635, ref = 19750 } })[CLASS]
+
+-- Returns how the proc was found (nil: not up) and, if the game tells, when it runs out.
+function ns.CastProcSource(c)
+	local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", c.name, "HELPFUL")
+	-- issecret first: even testing a secret value for truth is an error in combat
+	if ok and not issecret(a) and a then
+		local e = a.expirationTime
+		if not issecret(e) and e and e > 0 then return "spell name", e end
+	end
+	if c.glow then return "proc glow" end
+	local slow, fast = castTimeOf(spellName(c.spell)), castTimeOf(spellName(c.ref))
+	if not (slow and fast and fast > 0) then return nil end
+	local ratio = slow / fast
+	if ratio > (c.ratio or 0) then c.ratio = ratio end
+	-- rank 1 lowers 2.5 : 1.5 by 0.33, rank 2 by 0.67
+	if ratio < c.ratio - 0.2 then return "cast time" end
+end
+
+-- Puts the proc among the player's buffs, also while the game hides it.
+function ns.AddCastProc(c, present)
+	local real
+	for _, a in pairs(present) do
+		-- the buff itself, readable out of combat: listed under the same id, so it alerts only once
+		if a.name == c.name and a.expirationTime and a.expirationTime > 0 then
+			a.spellId, a.castProc, real = c.id, true, true
+		end
+	end
+	local source, exp
+	if real then source = "buff" else source, exp = ns.CastProcSource(c) end
+	if db.debug and source ~= c.last then
+		print(PREFIX .. c.name .. (source and (" on (" .. source .. ")") or " off"))
+	end
+	c.last = source
+	if source and not real then
+		local key = "c" .. c.id
+		present[key] = { auraInstanceID = key, spellId = c.id, icon = spellIcon(c.id), name = c.name,
+			watched = true, castProc = true, expirationTime = exp }
+	end
 end
 
 local lastSource
@@ -1028,6 +1071,7 @@ local function scanPlayer(now)
 		ccAura, ccSource = hiddenCC()
 		if ccAura and ccState and ccState.id ~= -10 and ccState.id ~= -1 then ccAura.auraInstanceID = ccState.id end
 	end
+	if ns.castProc and db.procs then ns.AddCastProc(ns.castProc, present) end
 	restricted = hidden > 0
 	if HAS_BIG then debugCC(ccAura and ccSource) end
 
@@ -1048,7 +1092,7 @@ local function scanPlayer(now)
 			end
 			same.id = id
 			if a.expirationTime then same.expires = a.expirationTime end
-		elseif not known[id] and a ~= ccAura and not baseline and isProc(a, now) and not isOwnSpell(a.spellId) then
+		elseif not known[id] and a ~= ccAura and not baseline and isProc(a, now) and (a.castProc or not isOwnSpell(a.spellId)) then
 			remember(a.spellId)
 			pushProc({ id = id, spellId = a.spellId, icon = a.icon, expires = a.expirationTime })
 			changed = true
@@ -1077,7 +1121,8 @@ local function scanPlayer(now)
 	end
 
 	if hidden > 0 then
-		for id, a in pairs(known) do if not present[id] then present[id] = a end end
+		-- not the ones asked for by spell id: that answer is complete, a new one is a new proc
+		for id, a in pairs(known) do if not a.watched and not present[id] then present[id] = a end end
 	end
 	known, presentBuf = present, known
 	baseline = false
@@ -1954,6 +1999,11 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 			reactiveById[arg1].glow = true
 			wantR = true
 		end
+		local c = ns.castProc
+		if c and arg1 and not issecret(arg1) then
+			local name = spellName(arg1)
+			if name and (name == c.name or name == spellName(c.spell)) then c.glow, wantP = true, true end
+		end
 		if wantP or wantR then queueScan(wantP, false, wantR) end
 	elseif event == "SPELL_ACTIVATION_OVERLAY_HIDE" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
 		local wantP, wantR = false, false
@@ -1967,6 +2017,11 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 		elseif not arg1 or issecret(arg1) then
 			for i = 1, #reactives do reactives[i].glow = nil end
 			wantR = #reactives > 0
+		end
+		local c = ns.castProc
+		if c and c.glow then
+			local name = arg1 and not issecret(arg1) and spellName(arg1)
+			if not name or name == c.name or name == spellName(c.spell) then c.glow, wantP = false, true end
 		end
 		if wantP or wantR then queueScan(wantP, false, wantR) end
 	elseif event == "PLAYER_TARGET_CHANGED" then

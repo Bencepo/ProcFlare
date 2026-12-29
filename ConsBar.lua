@@ -414,6 +414,19 @@ local function barButton(key)
 		if down or button ~= "RightButton" or not self.entry then return end
 		openPicker(self)
 	end)
+	-- the add button shows only while placing the bar, under the drag handle or Edit Mode's mover: an
+	-- unseen frame above both takes its mouse, else no slot could ever be added
+	if key == "CUSTOMADD" then
+		local catch = CreateFrame("Frame", nil, b)
+		catch:SetAllPoints()
+		catch:SetFrameLevel(bar:GetFrameLevel() + 40)
+		catch:EnableMouse(true)
+		catch:SetScript("OnEnter", function() onEnter(b) end)
+		catch:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		catch:SetScript("OnMouseUp", function(_, button)
+			if button == "RightButton" and b.entry then openPicker(b) end
+		end)
+	end
 	buttons[key] = b
 	return b
 end
@@ -1391,7 +1404,8 @@ end
 
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event, unit)
-	if not (db and db.consBar) then return end
+	-- switched off in combat: the bar goes away when the fight ends
+	if not (db and (db.consBar or (dirty and event == "PLAYER_REGEN_ENABLED"))) then return end
 	-- the game sends this all the time, for every addon's spells: only the spell texts the bar waits for
 	-- rebuild (Dec 25, SpikeSpotter: a rebuild on each of them)
 	if event == "SPELL_DATA_LOAD_RESULT" then
