@@ -5,5 +5,11 @@ ns.WhatsNew = {
 	{ 1, "German translation: on a German client the addon speaks German." },
 	{ 1, "Consumables, their buffs and procs are recognised by item and spell ID, so they work on every client language." },
 	{ 1, "New: the proc alerts also run on Classic Era and Burning Crusade Classic Anniversary. Rebuff and the consumables bar follow Forever's rules and stay on Forever for now." },
+	{ 1, "Share settings: Import no longer changes this character's own consumables profile; consumables settings come over only as added profiles. Export takes your latest consumables settings." },
+	{ 1, "Role \"Automatic\" and the first sound pack follow a talent change at once, and are no longer guessed before the talents have loaded." },
+	{ 1, "No Lua error from reading talents where WoW Forever hides values (battlegrounds)." },
+	{ 1, "The consumables bar keeps trying a little longer for item texts that load late, also for items looted later." },
+	{ 1, "Paladin: Infusion of Light no longer shows out of combat when the buff is not up, and no longer sticks after a loading screen." },
+	{ 1, "Less CPU in raids: the consumables bar listens only to your own buff and weapon changes, and the weapon's tooltip is read only while the weapon warning is on." },
 }
-ns.WhatsNewSum = "569c7c3a"
+ns.WhatsNewSum = "b6729da1"

@@ -1001,8 +1001,10 @@ end
 -- Flash of Light's (haste changes both alike). On ns: this file is close to Lua's 200 locals per chunk.
 ns.castProc = ({ PALADIN = { id = 437063, spell = 635, ref = 19750 } })[CLASS]
 
--- Returns how the proc was found (nil: not up) and, if the game tells, when it runs out.
-function ns.CastProcSource(c)
+-- Returns how the proc was found (nil: not up) and, if the game tells, when it runs out. The glow
+-- and the cast time count only while buffs are hidden (hidden: in combat or with hidden buffs):
+-- with the list readable, a buff that is not in it is not up.
+function ns.CastProcSource(c, hidden)
 	local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, c.id)
 	-- issecret first: even testing a secret value for truth is an error in combat
 	if ok and not issecret(a) and a then
@@ -1010,17 +1012,18 @@ function ns.CastProcSource(c)
 		if not issecret(e) and e and e > 0 then return "spell id", e end
 		return "spell id"
 	end
-	if c.glow then return "proc glow" end
+	-- the usual ratio is learnt also out of combat, so the first fight already knows it
 	local slow, fast = castTimeOf(spellName(c.spell)), castTimeOf(spellName(c.ref))
-	if not (slow and fast and fast > 0) then return nil end
-	local ratio = slow / fast
-	if ratio > (c.ratio or 0) then c.ratio = ratio end
+	local ratio = slow and fast and fast > 0 and slow / fast
+	if ratio and ratio > (c.ratio or 0) then c.ratio = ratio end
+	if not hidden then return nil end
+	if c.glow then return "proc glow" end
 	-- rank 1 lowers 2.5 : 1.5 by 0.33, rank 2 by 0.67
-	if ratio < c.ratio - 0.2 then return "cast time" end
+	if ratio and ratio < c.ratio - 0.2 then return "cast time" end
 end
 
 -- Puts the proc among the player's buffs, also while the game hides it.
-function ns.AddCastProc(c, present)
+function ns.AddCastProc(c, present, hidden)
 	c.name = c.name or spellName(c.id)
 	local real
 	for _, a in pairs(present) do
@@ -1030,7 +1033,7 @@ function ns.AddCastProc(c, present)
 		end
 	end
 	local source, exp
-	if real then source = "buff" else source, exp = ns.CastProcSource(c) end
+	if real then source = "buff" else source, exp = ns.CastProcSource(c, hidden) end
 	if db.debug and source ~= c.last then
 		print(PREFIX .. tostring(c.name or c.id) .. (source and (" on (" .. source .. ")") or " off"))
 	end
@@ -1158,7 +1161,7 @@ local function scanPlayer(now)
 		ccAura, ccSource = hiddenCC()
 		if ccAura and ccState and ccState.id ~= -10 and ccState.id ~= -1 then ccAura.auraInstanceID = ccState.id end
 	end
-	if ns.castProc and db.procs then ns.AddCastProc(ns.castProc, present) end
+	if ns.castProc and db.procs then ns.AddCastProc(ns.castProc, present, hidden > 0 or InCombatLockdown()) end
 	restricted = hidden > 0
 	if HAS_BIG then debugCC(ccAura and ccSource) end
 
@@ -2064,6 +2067,8 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 		buildReactives()
 		buildProbes()
 		ns.BuildWatch()
+		-- a glow that ended behind a loading screen sends no HIDE
+		if ns.castProc then ns.castProc.glow = nil end
 		baseline = true
 		targetBaseline = true
 		queueScan(true, true, true)

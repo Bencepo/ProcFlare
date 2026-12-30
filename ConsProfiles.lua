@@ -67,6 +67,10 @@ local function load(name)
 	local p = db.consProfiles[name] or {}
 	for k in pairs(ns.consKeys) do db[k] = copy(p[k]) end
 end
+-- for Share.lua: the live settings into the current profile before an export
+function ns.ConsProfileSave()
+	if db and db.consProfiles and db.consProfileOf then save(current()) end
+end
 
 function ns.ConsProfilesInit(saved, prefix)
 	db, PREFIX = saved, prefix

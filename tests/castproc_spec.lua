@@ -119,4 +119,19 @@ aura()
 eq(sounds, 5, "spell id in combat")
 aura()
 eq(sounds, 5, "still up")
+
+-- out of combat the list is readable: no buff there means no proc, whatever the cast times say
+buff, byId, holy, combat = nil, nil, 2500, false
+aura()
+holy = 1500
+aura()
+eq(sounds, 5, "out of combat: cast time alone is no proc")
+fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 635)
+run()
+eq(sounds, 5, "out of combat: the glow alone is no proc")
+
+-- a glow that ended behind a loading screen (no HIDE) does not stay
+fire("PLAYER_ENTERING_WORLD")
+run()
+assert(not ns.castProc.glow, "glow forgotten after a loading screen")
 io.write("castproc_spec: ok\n")

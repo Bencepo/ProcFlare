@@ -14,7 +14,7 @@ local NOT_SHARED = {
 	uiSections = true, uiTab = true, uiPage = true,
 }
 -- settings that are not saved until first used: listed all the same, so an import can bring them
-local OPTIONAL = { "procOpts", "style", "pack", "consBarBgColor", "consBarBorderColor" }
+local OPTIONAL = { "procOpts", "style", "pack" }
 
 local function charKey() return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?") end
 
@@ -75,7 +75,10 @@ function ns.ShareInit(db)
 		local list = {}
 		for k, v in pairs(db) do
 			local t = type(v)
-			if type(k) == "string" and not NOT_SHARED[k] and not k:lower():find("pos") and not k:lower():find("point")
+			-- the live consumables settings travel only inside consProfiles: an import adds profiles and
+			-- never writes this character's live keys, which PLAYER_LOGOUT saves into its own profile
+			if type(k) == "string" and not NOT_SHARED[k] and not (ns.consKeys and ns.consKeys[k])
+				and not k:lower():find("pos") and not k:lower():find("point")
 				and (t == "boolean" or t == "number" or t == "string" or t == "table") then
 				list[#list + 1] = k
 			end
@@ -94,7 +97,11 @@ function ns.ShareInit(db)
 		whatsNew = ns.WhatsNew,
 		share = {
 			version = 1,
-			db = function() return db end,
+			db = function()
+				-- the current profile holds the live consumables settings, also changes since the last save
+				if ns.ConsProfileSave then ns.ConsProfileSave() end
+				return db
+			end,
 			keys = sharedKeys,
 			apply = function(data)
 				-- a sound is a number or a SharedMedia name: SettingsApply skips a change of type

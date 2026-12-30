@@ -18,13 +18,21 @@ C_Traits = {
 	GetTreeNodes = function() return { 1, 2, 3 } end,
 	GetNodeInfo = function(_, n) return { currentRank = ranks[n], posX = n * 3000, groupIDs = { 99, n } } end,
 }
+local isReadable = function(v) return v ~= nil end
 assert((loadstring or load)("local ns, issecret, readable = ...\n" .. src:sub(from, to - 1)))(ns, function() return false end,
-	function(v) return v ~= nil end)
+	function(v) return isReadable(v) end)
 assert(ns.BestTree() == 3, "third tree from the left")
 ranks = { 0, 9, 0 }
 assert(ns.BestTree() == 3, "kept for 10 s")
 clock = 111
 assert(ns.BestTree() == 2)
+local traits = C_Traits
 clock, C_Traits = 130, nil
 assert(ns.BestTree() == nil, "no talents to read")
+C_Traits = traits
+assert(ns.BestTree() == 2, "no answer is not kept")
+traits.GetGroupDisplayInfoByTreeID = function() return { { groupID = "secret", displayName = "Balance" } } end
+isReadable = function(v) return v ~= nil and v ~= "secret" end
+clock = 200
+assert(ns.BestTree() == nil, "a secret group id is never tested")
 print("trees_spec OK")
