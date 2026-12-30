@@ -4,6 +4,7 @@
 
 - German translation: on a German client the addon speaks German.
 - Consumables, their buffs and procs are recognised by item and spell ID, so they work on every client language.
+- New: the proc alerts also run on Classic Era and Burning Crusade Classic Anniversary. Rebuff and the consumables bar follow Forever's rules and stay on Forever for now.
 
 ## 2.0.1
 

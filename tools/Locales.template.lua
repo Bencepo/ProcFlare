@@ -262,6 +262,7 @@ local tr = {
 	["Only in combat"] = "Only in combat",
 	["Only in dungeons and raids"] = "Only in dungeons and raids",
 	["Only my own procs"] = "Only my own procs",
+	["Only on WoW Forever"] = "Only on WoW Forever",
 	["Only out of combat"] = "Only out of combat",
 	["only you"] = "only you",
 	["Opacity in combat"] = "Opacity in combat",

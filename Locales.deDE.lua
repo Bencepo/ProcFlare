@@ -6,6 +6,7 @@ if not ns or type(ns.L) ~= "table" or GetLocale() ~= "deDE" then return end
 
 local de = {
 	-- shared
+	["Only on WoW Forever"] = "Nur in WoW Forever",
 	["Default"] = "Standard",
 	["Alerts"] = "Alarme",
 	["Rebuff"] = "Rebuff",

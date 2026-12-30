@@ -29,6 +29,10 @@ ProcFlare: proc alerts for WoW Forever (Lua 5.1). Author and rights holder: Benc
 - Per proc options (2.0, #26): `db.procOpts[CLASS][spellId]` = { sound, size (percent), big }, read through `ns.ProcOpt`, `ns.ProcSound` and `ns.ProcSize`; nothing saved means the proc sound, 100 % and the small icon. A proc set to big shows in `ns.BigProc` (a second `ns.BigIcon`, right of the Clearcasting icon for classes with a big proc). `drawProcs` sets `p.frame` for each shown proc; the countdown and the pop use it.
 - Reactive abilities after dodge/parry/block (Overpower, Revenge, Riposte ...) are optional.
 
+## Game versions (#11)
+
+`ProcFlare.toc` is Forever (16001). `ProcFlare_Vanilla.toc` (Classic Era 11509) and `ProcFlare_TBC.toc` (TBC Anniversary 20506) load the proc alerts only: no Rebuff.lua and no consumables files, whose data and stacking rules are Forever's; their tabs are left out (`has` in `buildWindow`), and `OtherVersions.lua` names their key bindings (the game reads Bindings.xml everywhere). A new file of the proc part goes into all three. Mists and Retail are left out: other classes and procs. `tests/flavors_spec.lua` compares the lists. Not tested in game outside Forever yet.
+
 ## Rules
 
 - English is the source language: every visible text goes through `L["..."]` (Locales.lua), German in `Locales.deDE.lua`; after changing texts run `python3 tools/locales.py`. Commands, saved values, debug output, copied reports and the changelog stay English. Settings in the BencepoUI window, not in Blizzard's options.

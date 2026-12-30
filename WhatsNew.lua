@@ -4,5 +4,6 @@ local _, ns = ...
 ns.WhatsNew = {
 	{ 1, "German translation: on a German client the addon speaks German." },
 	{ 1, "Consumables, their buffs and procs are recognised by item and spell ID, so they work on every client language." },
+	{ 1, "New: the proc alerts also run on Classic Era and Burning Crusade Classic Anniversary. Rebuff and the consumables bar follow Forever's rules and stay on Forever for now." },
 }
-ns.WhatsNewSum = "808c3f50"
+ns.WhatsNewSum = "569c7c3a"

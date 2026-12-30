@@ -1680,9 +1680,11 @@ local function buildWindow()
 		tabs = true, site = "https://bencepo.github.io/procflare/",
 	})
 	-- tabs (BencepoUI 33), in this order; the sections below pick their tab with win:Tab(key)
+	-- Rebuff and Consumables only where their files are loaded (Forever: ProcFlare.toc)
+	local has = { rebuff = ns.RebuffOptions ~= nil, cons = ns.ConsOptions ~= nil }
 	for _, t in ipairs({ { "alerts", L["Alerts"], "bell" }, { "procs", L["Procs"], "list" }, { "rebuff", L["Rebuff"], "refresh" },
 		{ "cons", L["Consumables"], "bag" }, { "look", L["Look"], "palette" } }) do
-		win:Tab(t[1], t[2], t[3])
+		if has[t[1]] ~= false then win:Tab(t[1], t[2], t[3]) end
 	end
 	-- the alerts and their sounds side by side: two pages of one tab (menu audit, Dec 25)
 	local alertPages = win:Tab("alerts"):SubTabs({ { "alerts", L["Alerts"], "bell" }, { "sounds", L["Sounds"], "sound" } })
@@ -1843,13 +1845,17 @@ local function buildWindow()
 	reset:SetPoint("TOPLEFT", LX, -34)
 
 	-- rebuff icon (Rebuff.lua)
-	win:Tab("rebuff")
-	if ns.RebuffOptions then ns.RebuffOptions(win, LX, R) end
+	if ns.RebuffOptions then
+		win:Tab("rebuff")
+		ns.RebuffOptions(win, LX, R)
+	end
 	-- consumables: one tab in five pages (BencepoUI 34, Ben's design A, Dec 24; Rotation its own page, Dec 25): the tiles, the bar, the rotation,
 	-- the warnings and the profiles (Consumables.lua, ConsBar.lua, ConsProfiles.lua)
-	local consPages = win:Tab("cons"):SubTabs({ { "items", L["Items"], "bag" }, { "bar", L["Bar"], "grid" },
-		{ "rotate", L["Rotation"], "refresh" }, { "warn", L["Warnings"], "bell" }, { "profiles", L["Profiles"], "layers" } })
-	if ns.ConsOptions then ns.ConsOptions(win, LX, R, consPages) end
+	if ns.ConsOptions then
+		local consPages = win:Tab("cons"):SubTabs({ { "items", L["Items"], "bag" }, { "bar", L["Bar"], "grid" },
+			{ "rotate", L["Rotation"], "refresh" }, { "warn", L["Warnings"], "bell" }, { "profiles", L["Profiles"], "layers" } })
+		ns.ConsOptions(win, LX, R, consPages)
+	end
 
 	win:Tab("look")
 	sec = win:Section("style", L["Window"], 56, "palette")
@@ -1868,7 +1874,7 @@ local function buildWindow()
 	sec:OfferCheck(LX, -8)
 	-- Preview and Move icons are tiles on the Alerts page; the footer keeps Export and Import only
 	win:Footer()
-	win:SelectTab((db.uiTab) or "alerts")
+	win:SelectTab(has[db.uiTab] ~= false and db.uiTab or "alerts")
 end
 
 local function ensureWindow()

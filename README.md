@@ -21,6 +21,10 @@
 - Move mode (shift-click the button): drag the alerts, the rebuff icon and the consumables bar; right-click a proc to mute it.
 - Rebuff key: Key Bindings > ProcFlare, or a macro with `/click ProcFlareRebuff`. Shift-drag the rebuff icon to move it.
 
+## Game versions
+
+WoW Forever with everything. Classic Era and Burning Crusade Classic Anniversary with the proc alerts; Rebuff and the consumables bar follow Forever's rules and are not included there.
+
 ## Good to know
 
 - Procs that only deal damage (Fiery Weapon) or grant an extra attack (Hand of Justice, Windfury) cannot be shown: Forever keeps the combat log from addons.
