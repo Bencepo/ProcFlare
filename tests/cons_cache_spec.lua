@@ -36,7 +36,8 @@ _G.CreateFrame = function()
 	frames[#frames + 1] = f
 	return f
 end
-_G.C_Timer = { After = function() end, NewTicker = function() return {} end }
+local timerFns = {} -- callbacks of C_Timer.After, run only where a test asks for it
+_G.C_Timer = { After = function(_, fn) timerFns[#timerFns + 1] = fn end, NewTicker = function() return {} end }
 _G.C_Container = {
 	GetContainerNumSlots = function(bag) return bag == 0 and #bags or 0 end,
 	GetContainerItemID = function(_, slot) return bags[slot] end,
@@ -119,9 +120,21 @@ if FILE == "Consumables.lua" then
 	eq(ns.Cons.usable(13001, 0, 1), false, "red line kept")
 	-- a spell that never gets a text: the timed retry gives up
 	bags[#bags + 1] = 14998
-	local after = 0
-	C_Timer.After = function() after = after + 1 end
-	for _ = 1, 50 do ns.ConsMissing() end
+	for _, fn in ipairs(timerFns) do fn() end -- the retry still queued from above
+	local after, due = 0, {}
+	C_Timer.After = function(_, fn) after = after + 1; due[#due + 1] = fn end
+	for _ = 1, 5 do ns.ConsMissing() end
+	eq(after, 1, "one retry at a time, also in a burst of rebuilds")
+	for _ = 1, 50 do
+		ns.ConsMissing()
+		local list = due
+		due = {}
+		for _, fn in ipairs(list) do fn() end
+	end
 	eq(after, 10, "retries for a text that never comes")
+	-- a newly awaited spell gets its own retries
+	bags[#bags + 1] = 14997
+	ns.ConsMissing()
+	eq(after, 11, "a new spell starts the count again")
 	print("cons_cache_spec: ok")
 end

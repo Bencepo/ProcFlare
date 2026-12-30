@@ -107,4 +107,19 @@ buff = { auraInstanceID = 7, spellId = 99999, name = "Infusion of Light", icon =
 	expirationTime = now + 10, applications = 0, isFromPlayerOrPlayerPet = true }
 aura()
 eq(sounds, 4, "after the fight: no second alert")
+
+-- out of combat the list is readable: no buff there means no proc, whatever the cast times say
+buff, holy = nil, 2500
+aura()
+holy = 1500
+aura()
+eq(sounds, 4, "out of combat: cast time alone is no proc")
+fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 635)
+run()
+eq(sounds, 4, "out of combat: the glow alone is no proc")
+
+-- a glow that ended behind a loading screen (no HIDE) does not stay
+fire("PLAYER_ENTERING_WORLD")
+run()
+assert(not ns.castProc.glow, "glow forgotten after a loading screen")
 io.write("castproc_spec: ok\n")

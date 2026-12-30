@@ -138,13 +138,19 @@ function ns.ConsUsableReset() wipe(usableTip) end
 local spellCache = {}
 local waiting = false
 local waitFor = {}
+-- timed retries for spell texts, one at a time; a newly awaited spell starts the count again (some
+-- spells never get a text: the retry stops, SPELL_DATA_LOAD_RESULT stays)
+local waitRetries, retryQueued = 0, false
 local function effectOf(spellId)
 	if not readable(spellId) then return nil end
 	local e = spellCache[spellId]
 	if e then return e end
 	local ok, desc = pcall(C_Spell.GetSpellDescription, spellId)
 	if not ok or not readable(desc) or desc == "" then
-		if not waitFor[spellId] and C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, spellId) end
+		if not waitFor[spellId] then
+			if C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, spellId) end
+			waitRetries = 0
+		end
 		waitFor[spellId] = true
 		waiting = true
 		return nil
@@ -160,7 +166,6 @@ function ns.ConsWaitsFor(spellId)
 	if spellId == nil or issecret(spellId) then return next(waitFor) ~= nil end
 	return waitFor[spellId] == true
 end
-function ns.ConsTipReads() return tipReads end
 
 -- WoW Forever's talents are the trait system; GetTalentTabInfo has nothing there. The talent trees are
 -- the node groups with a display name; their order is the one on screen, left to right.
@@ -183,21 +188,30 @@ local function readTrees()
 	for _, config in ipairs(configs) do
 		local info = ask(C_Traits.GetConfigInfo, config)
 		local trees, total = {}, 0
-		for _, treeID in ipairs(type(info) == "table" and info.treeIDs or {}) do
+		-- every value from the game passes Pub (readable) before it is tested or used as a key
+		local treeIDs = type(info) == "table" and Pub(info.treeIDs)
+		for _, treeID in ipairs(type(treeIDs) == "table" and treeIDs or {}) do
+			treeID = Pub(treeID)
 			local byGroup = {}
-			for _, g in ipairs(ask(C_Traits.GetGroupDisplayInfoByTreeID, treeID) or {}) do
-				local name = Pub(g.displayName)
-				if g.groupID and type(name) == "string" and name ~= "" then
+			local groups = treeID and ask(C_Traits.GetGroupDisplayInfoByTreeID, treeID)
+			for _, g in ipairs(type(groups) == "table" and groups or {}) do
+				g = Pub(g)
+				local id, name = type(g) == "table" and Pub(g.groupID), type(g) == "table" and Pub(g.displayName)
+				if id and type(name) == "string" and name ~= "" then
 					local t = { name = name, points = 0, x = math.huge }
-					byGroup[g.groupID], trees[#trees + 1] = t, t
+					byGroup[id], trees[#trees + 1] = t, t
 				end
 			end
-			for _, nodeID in ipairs(next(byGroup) and ask(C_Traits.GetTreeNodes, treeID) or {}) do
-				local node = ask(C_Traits.GetNodeInfo, config, nodeID)
-				for _, groupID in ipairs(node and node.groupIDs or {}) do
-					local t = byGroup[groupID]
-					if node and t then
-						local rank, x = Pub(node.currentRank), Pub(node.posX)
+			local nodes = next(byGroup) and ask(C_Traits.GetTreeNodes, treeID)
+			for _, nodeID in ipairs(type(nodes) == "table" and nodes or {}) do
+				nodeID = Pub(nodeID)
+				local node = nodeID and ask(C_Traits.GetNodeInfo, config, nodeID)
+				local groupIDs, rank, x
+				if type(node) == "table" then groupIDs, rank, x = Pub(node.groupIDs), Pub(node.currentRank), Pub(node.posX) end
+				for _, groupID in ipairs(type(groupIDs) == "table" and groupIDs or {}) do
+					groupID = Pub(groupID)
+					local t = groupID and byGroup[groupID]
+					if t then
 						if type(rank) == "number" then t.points, total = t.points + rank, total + rank end
 						if type(x) == "number" and x < t.x then t.x = x end
 					end
@@ -213,12 +227,13 @@ local function readTrees()
 end
 
 -- The number of the talent tree with the most points (1 to 3), nil without points. Read anew every 10 s
--- at most: the bar and the watcher ask often.
+-- at most (the bar and the watcher ask often) and at once after a talent change (treeAt = nil in the
+-- event handler); no answer (talents not loaded yet) is not kept.
 local treeAt, treeBest
 function ns.BestTree()
 	local t = GetTime()
 	if treeAt and t - treeAt < 10 then return treeBest end
-	treeAt, treeBest = t, nil
+	treeAt, treeBest = nil, nil
 	local bestPoints = 0
 	for i, tree in ipairs(readTrees() or {}) do
 		if tree.points > bestPoints then treeBest, bestPoints = i, tree.points end
@@ -230,6 +245,7 @@ function ns.BestTree()
 			if not issecret(points) and points > bestPoints then treeBest, bestPoints = i, points end
 		end
 	end
+	if treeBest then treeAt = t end
 	return treeBest
 end
 
@@ -455,8 +471,9 @@ local function evaluate()
 	end
 	-- an oil or stone on the main hand
 	local weapon = GetInventoryItemID("player", 16)
-	local enchants = readable(weapon) and weaponEnchants()
-	if on("WEAPON") and enchants and enchants < (IMBUE_CLASS[CLASS] and 2 or 1) then
+	-- the weapon's tooltip only when that warning is on
+	local enchants = on("WEAPON") and readable(weapon) and weaponEnchants()
+	if enchants and enchants < (IMBUE_CLASS[CLASS] and 2 or 1) then
 		local _, _, _, _, _, _, wsub = getItemInfoInstant(weapon)
 		for _, it in ipairs(list) do
 			local t = it.effect.text
@@ -528,7 +545,6 @@ end
 ns.Cons.missingText = missingText
 
 local readyUntil, previewUntil = 0, 0
-local waitRetries = 0 -- some spells never get a text: the timed retry stops, SPELL_DATA_LOAD_RESULT stays
 
 -- The warnings are on now: switched on, out of combat, and in a dungeon or raid, after a ready check
 -- or in a preview.
@@ -548,9 +564,12 @@ function ns.ConsMissing()
 	local list = evaluate()
 	if not waiting then
 		waitRetries = 0
-	elseif waitRetries < 10 then
-		waitRetries = waitRetries + 1
-		C_Timer.After(1, function() if ns.ConsBarQueue then ns.ConsBarQueue() end end)
+	elseif not retryQueued and waitRetries < 10 then
+		waitRetries, retryQueued = waitRetries + 1, true
+		C_Timer.After(1, function()
+			retryQueued = false
+			if ns.ConsBarQueue then ns.ConsBarQueue() end
+		end)
 	end
 	-- the preview shows something either way: nothing missing, a sample empty Flask button
 	if #list == 0 and GetTime() < previewUntil then return { { kind = "FLASK", empty = true } } end
@@ -640,6 +659,9 @@ local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event, arg1)
 	if event == "SPELL_DATA_LOAD_RESULT" then
 		if not ns.ConsWaitsFor(arg1) then return end
+	elseif event == "CHARACTER_POINTS_CHANGED" or event == "TRAIT_CONFIG_UPDATED" or event == "PLAYER_TALENT_UPDATE"
+		or event == "ACTIVE_TALENT_GROUP_CHANGED" then
+		treeAt = nil -- the talent trees are read again (role, sound pack)
 	elseif event == "PLAYER_LEVEL_UP" or event == "SKILL_LINES_CHANGED" or event == "SPELLS_CHANGED"
 		or event == "UPDATE_FACTION" then
 		-- requirements may have changed: tooltips are read again at the next rebuild (the bar rebuilds
@@ -689,7 +711,8 @@ function ns.ConsInit(saved, prefix)
 	if type(db.consElixirSpells) ~= "table" then db.consElixirSpells = {} end
 	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "READY_CHECK", "SPELLS_CHANGED",
 		"GROUP_ROSTER_UPDATE", "CHARACTER_POINTS_CHANGED", "PLAYER_ROLES_ASSIGNED", "SPELL_DATA_LOAD_RESULT",
-		"PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "UPDATE_FACTION" }) do
+		"PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "UPDATE_FACTION", "TRAIT_CONFIG_UPDATED", "PLAYER_TALENT_UPDATE",
+		"ACTIVE_TALENT_GROUP_CHANGED" }) do
 		pcall(events.RegisterEvent, events, e)
 	end
 	if not ticker then

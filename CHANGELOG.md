@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Share settings: Import no longer changes this character's own consumables profile; consumables settings come over only as added profiles. Export takes your latest consumables settings.
+- Role "Automatic" and the first sound pack follow a talent change at once, and are no longer guessed before the talents have loaded.
+- No Lua error from reading talents where WoW Forever hides values (battlegrounds).
+- The consumables bar keeps trying a little longer for item texts that load late, also for items looted later.
+- Paladin: Infusion of Light no longer shows out of combat when the buff is not up, and no longer sticks after a loading screen.
+- Less CPU in raids: the consumables bar listens only to your own buff and weapon changes, and the weapon's tooltip is read only while the weapon warning is on.
+
 ## 2.0.1
 
 ### Fixes

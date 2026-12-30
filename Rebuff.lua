@@ -851,16 +851,21 @@ end)
 btn:SetScript("OnDragStart", function(self)
 	if (moveMode or IsShiftKeyDown()) and not InCombatLockdown() then self:StartMoving() end
 end)
-btn:SetScript("OnDragStop", function(self)
-	self:StopMovingOrSizing()
-	-- with Edit Mode's Snap on it snaps like in Edit Mode (grid, screen, other frames)
-	local UI = LibStub and LibStub("BencepoUI-1.0", true)
-	if UI and UI.Snap and not InCombatLockdown() then UI:Snap(self) end
+-- the icon's centre as an offset from the screen's centre, in UIParent units
+local function savePos(self)
 	local x, y = self:GetCenter()
 	local ux, uy = UIParent:GetCenter()
 	local s = self:GetScale()
 	db.rebuffPos = { "CENTER", x * s - ux, y * s - uy }
 	applyLayout()
+end
+
+btn:SetScript("OnDragStop", function(self)
+	self:StopMovingOrSizing()
+	-- with Edit Mode's Snap on it snaps like in Edit Mode (grid, screen, other frames)
+	local UI = LibStub and LibStub("BencepoUI-1.0", true)
+	if UI and UI.Snap and not InCombatLockdown() then UI:Snap(self) end
+	savePos(self)
 end)
 
 btn:SetScript("OnEnter", function(self)
@@ -1181,13 +1186,7 @@ function ns.RebuffEditMode()
 	if not (UI and UI.EditMode) then return end
 	UI:EditMode(btn, { addon = "ProcFlare", label = "ProcFlare rebuff", theme = ns.T,
 		onEnter = function() return db.rebuff and true or false end,
-		onMoved = function(self)
-			local x, y = self:GetCenter()
-			local ux, uy = UIParent:GetCenter()
-			local s = self:GetScale()
-			db.rebuffPos = { "CENTER", x * s - ux, y * s - uy }
-			applyLayout()
-		end,
+		onMoved = savePos,
 		sliders = { { "Icon size", 50, 200, 10, function() return db.rebuffScale or 100 end,
 			function(v)
 				db.rebuffScale = v

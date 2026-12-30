@@ -490,7 +490,7 @@ local function paint(b)
 		local has, ms = GetWeaponEnchantInfo()
 		if readable(has) and has and readable(ms) then exp = GetTime() + ms / 1000 end
 	elseif r.spell then
-		exp = bySpell[r.spell] or byName[C_Spell.GetSpellName and C_Spell.GetSpellName(r.spell) or ""]
+		exp = rot.ActiveOf(r)
 		if not exp and r.kind == "BUFFFOOD" then
 			for name in pairs(C.FED_NAMES) do exp = exp or byName[name] end
 		end
@@ -1449,8 +1449,12 @@ function ns.ConsBarInit(saved, prefix)
 		if db[k] == nil then db[k] = v end
 	end
 	applyLayout()
-	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UNIT_AURA",
-		"BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN", "UNIT_INVENTORY_CHANGED",
+	-- your own buffs and weapon only: for every unit these fire all the time in a raid
+	for _, e in ipairs({ "UNIT_AURA", "UNIT_INVENTORY_CHANGED" }) do
+		pcall(events.RegisterUnitEvent, events, e, "player")
+	end
+	for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+		"BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN",
 		"PLAYER_EQUIPMENT_CHANGED", "SPELLS_CHANGED", "SKILL_LINES_CHANGED", "PLAYER_LEVEL_UP",
 		"GROUP_ROSTER_UPDATE", "CHARACTER_POINTS_CHANGED", "SPELL_DATA_LOAD_RESULT", "ZONE_CHANGED_NEW_AREA",
 		"PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "UPDATE_BINDINGS" }) do
@@ -1546,7 +1550,6 @@ function ns.ConsBarIcon(kind)
 	return (sample and C_Item.GetItemIconByID and C_Item.GetItemIconByID(sample)) or QUESTION, nil
 end
 -- the kinds for the tiles: key, name (read only)
-ns.ConsBarKinds = KINDS
 -- the bags read again for the tiles (the bar reads them only while it is on)
 function ns.ConsBarScan()
 	if db and C and not db.consBar and not InCombatLockdown() then scan() end
