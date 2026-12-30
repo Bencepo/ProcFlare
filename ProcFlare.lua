@@ -81,10 +81,7 @@ local WATCH = {
 	PRIEST = { 15271, 27828 }, -- Spirit Tap, Focused Casting (Martyrdom)
 	DRUID = { 16886 }, -- Nature's Grace
 }
-local watchList = {}
-for _, key in ipairs({ "ALL", CLASS }) do
-	for _, id in ipairs(WATCH[key] or EMPTY) do watchList[#watchList + 1] = id end
-end
+local watchList = {} -- filled by ns.BuildWatch
 
 -- ProcData.lua: what the data table says about a buff (nil: nothing, or another class's).
 function ns.ProcInfo(id)
@@ -170,6 +167,10 @@ local function guessPack()
 end
 
 local CC_NAME = spellName(BIG_PROC.id) -- the client's own name, never the English label
+-- the class's big proc, by spell id, else by its name (nil while the client does not know it)
+function ns.IsBigProc(id, name)
+	return CC_SET[id] or (CC_NAME ~= nil and name == CC_NAME)
+end
 
 ---------------------------------------------------------------- frames
 local anchor = CreateFrame("Frame", "ProcFlareAnchor", UIParent)
@@ -1131,7 +1132,7 @@ local function scanPlayer(now)
 			hidden = hidden + 1
 		elseif a then
 			present[a.auraInstanceID] = a
-			if HAS_BIG and (CC_SET[a.spellId] or a.name == CC_NAME) then ccAura, ccSource = a, "buff" end
+			if HAS_BIG and ns.IsBigProc(a.spellId, a.name) then ccAura, ccSource = a, "buff" end
 		end
 	end
 	-- Known proc buffs of the class, asked for by spell id while details are hidden.
@@ -2095,7 +2096,7 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 	elseif event == "SPELL_ACTIVATION_OVERLAY_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" then
 		if db.debug then print(PREFIX .. event .. " " .. tostring(not issecret(arg1) and arg1 or "?")) end
 		local wantP, wantR = false, false
-		if HAS_BIG and arg1 and not issecret(arg1) and (CC_SET[arg1] or (CC_NAME and spellName(arg1) == CC_NAME)) then
+		if HAS_BIG and arg1 and not issecret(arg1) and ns.IsBigProc(arg1, spellName(arg1)) then
 			overlayCC = true
 			wantP = true
 		end
@@ -2111,7 +2112,7 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 		if wantP or wantR then queueScan(wantP, false, wantR) end
 	elseif event == "SPELL_ACTIVATION_OVERLAY_HIDE" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
 		local wantP, wantR = false, false
-		if HAS_BIG and (not arg1 or issecret(arg1) or CC_SET[arg1] or (CC_NAME and spellName(arg1) == CC_NAME)) then
+		if HAS_BIG and (not arg1 or issecret(arg1) or ns.IsBigProc(arg1, spellName(arg1))) then
 			overlayCC = false
 			wantP = true
 		end

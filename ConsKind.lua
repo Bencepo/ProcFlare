@@ -54,8 +54,9 @@ hand("JUJU", { 12450, 12451, 12455, 12457, 12458, 12459, 12460 })
 hand("SCROLL", { 954, 955, 1180, 1181, 1477, 1478, 1711, 1712, 2289, 2290, 3012, 3013, 4419, 4421, 4422, 4424, 4425,
 	4426, 10305, 10306, 10307, 10308, 10309, 10310 })
 hand("BUFFFOOD", { 13810, 13813, 13928, 13931, 18254, 20452, 21023 })
-hand("ALCOHOL", { 18269, 18284, 21151 })
-hand("CHILI", { 12217 })
+-- extras that stack on top of a Well Fed food (Forever)
+hand("ALCOHOL", { 18269, 18284, 21151 }) -- Gordok Green Grog, Kreeg's Stout Beatdown, Rumsey Rum Black Label
+hand("CHILI", { 12217 })                 -- Dragonbreath Chili
 hand("WEAPON", { 2862, 2863, 2871, 3239, 3240, 3241, 7964, 7965, 12404, 12643, 18262, 20744, 20745, 20746, 20747,
 	20748, 20749, 20750, 23122, 23123 })
 hand("PROTECTION", { 6048, 6049, 6050, 6051, 6052, 13456, 13457, 13458, 13459, 13461 })
@@ -305,18 +306,12 @@ function K.Potion(e, classId, subId)
 	return false
 end
 
--- Food and drink extras that stack on top of a Well Fed food (Forever): Dragonbreath Chili and alcohol.
-K.CHILI = { [12217] = true }
-K.ALCOHOL = { [21151] = true, [18269] = true, [18284] = true } -- Rumsey Rum Black Label, Gordok Green Grog, Kreeg's Stout Beatdown
-
 -- The warnings' kind of a consumable: FLASK, ELIXIR (also Juju, long potions), SCROLL, FOOD, CHILI,
 -- ALCOHOL, WEAPON (oil, stone), HEALPOT and MANAPOT (instant restore, not Healthstones), BOMB
 -- (engineering explosives), or nil for anything else (plain food and drink, bandages, poisons ...).
 -- ref: the kind the use spell's name says (K.REF).
 local NEEDS_STATS = { FLASK = true, ELIXIR = true, SCROLL = true }
 function K.Watch(id, e, classId, subId, name, ref)
-	if K.CHILI[id] then return "CHILI" end
-	if K.ALCOHOL[id] then return "ALCOHOL" end
 	if K.NEVER[id] then return nil end
 	local data = K.Item(id)
 	if data and data.kind then
@@ -368,7 +363,6 @@ local BAR_OF = { CHILI = "BUFFFOOD", ALCOHOL = "BUFFFOOD", HEALPOT = "HEALING", 
 -- The kind of an item on the bar: by id, the use spell's name (ref), item class, then the description.
 function K.Bar(id, e, classId, subId, name, ref)
 	if K.NEVER[id] then return nil end
-	if K.CHILI[id] or K.ALCOHOL[id] then return "BUFFFOOD" end
 	local data = K.Item(id)
 	if data and data.kind then return BAR_OF[data.kind] or data.kind end
 	if ref == "FOOD" then return K.FoodBuff(e) and "BUFFFOOD" or "FOOD" end
