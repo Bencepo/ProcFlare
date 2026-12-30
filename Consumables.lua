@@ -160,7 +160,6 @@ function ns.ConsWaitsFor(spellId)
 	if spellId == nil or issecret(spellId) then return next(waitFor) ~= nil end
 	return waitFor[spellId] == true
 end
-function ns.ConsTipReads() return tipReads end
 
 -- WoW Forever's talents are the trait system; GetTalentTabInfo has nothing there. The talent trees are
 -- the node groups with a display name; their order is the one on screen, left to right.
@@ -455,8 +454,9 @@ local function evaluate()
 	end
 	-- an oil or stone on the main hand
 	local weapon = GetInventoryItemID("player", 16)
-	local enchants = readable(weapon) and weaponEnchants()
-	if on("WEAPON") and enchants and enchants < (IMBUE_CLASS[CLASS] and 2 or 1) then
+	-- the weapon's tooltip only when that warning is on
+	local enchants = on("WEAPON") and readable(weapon) and weaponEnchants()
+	if enchants and enchants < (IMBUE_CLASS[CLASS] and 2 or 1) then
 		local _, _, _, _, _, _, wsub = getItemInfoInstant(weapon)
 		for _, it in ipairs(list) do
 			local t = it.effect.text

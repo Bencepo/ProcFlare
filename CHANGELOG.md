@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Less CPU in raids: the consumables bar listens only to your own buff and weapon changes, and the weapon's tooltip is read only while the weapon warning is on.
+
 ## 2.0.1
 
 ### Fixes
