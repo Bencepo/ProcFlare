@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Russian client: the stats of elixirs, scrolls and food are read from the item's text in every form of the word, so warnings and the best item for your role can work with them.
+- Paladin: a short speed-up of Flash of Light in a fight can no longer make Infusion of Light show for the rest of it.
+
+## 2.1.0
+
 - German translation: on a German client the addon speaks German.
 - Consumables, their buffs and procs are recognised by item and spell ID, so they work on every client language.
 - New: the proc alerts also run on Classic Era and Burning Crusade Classic Anniversary. Rebuff and the consumables bar follow Forever's rules and stay on Forever for now.

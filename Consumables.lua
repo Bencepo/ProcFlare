@@ -108,6 +108,7 @@ local function loadNames()
 			stats = { { _G["SPELL_STAT1_NAME"], "STR" }, { _G["SPELL_STAT2_NAME"], "AGI" }, { _G["SPELL_STAT3_NAME"], "STA" },
 				{ _G["SPELL_STAT4_NAME"], "INT" }, { _G["SPELL_STAT5_NAME"], "SPI" }, { _G["ARMOR"], "ARMOR" },
 				{ _G["ITEM_MOD_ATTACK_POWER_SHORT"], "AP" }, { _G["DEFENSE"], "DEF" } },
+			more = { { _G["ITEM_MOD_SPELL_POWER_SHORT"], "SP" } },
 			sec = { _G["INT_SPELL_DURATION_SEC"], _G["D_SECONDS"] }, min = { _G["INT_SPELL_DURATION_MIN"], _G["D_MINUTES"] },
 			hour = { _G["INT_SPELL_DURATION_HOURS"], _G["D_HOURS"] },
 			health = _G["HEALTH"], mana = _G["MANA"], fed = spellName(Kind.WELL_FED),
