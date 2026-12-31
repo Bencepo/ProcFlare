@@ -17,5 +17,6 @@ ns.WhatsNew = {
 	{ 1, "Consumables picker: no more empty boxes instead of signs on Russian clients." },
 	{ 1, "German client: the picker's rotation tags are translated." },
 	{ 1, "German client: Rebuff no longer says \"you\" under the icon and in its tooltip." },
+	{ 1, "New-character import: shows the imbue by name instead of \"AUTO\" or \"LAST\", and character names without a dash at the end." },
 }
-ns.WhatsNewSum = "76f93e6c"
+ns.WhatsNewSum = "3fc96862"

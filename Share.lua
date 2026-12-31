@@ -18,6 +18,9 @@ local OPTIONAL = { "procOpts", "style", "pack" }
 
 local function charKey() return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?") end
 
+-- On Forever GetRealmName() is empty: a character's key ends in "-", the text shown leaves that out.
+local function shown(name) return (name:gsub("%-$", "")) end
+
 local function copy(v)
 	if type(v) ~= "table" then return v end
 	local t = {}
@@ -128,7 +131,7 @@ function ns.ShareInit(db)
 						if key ~= me and ownPart(db, key) then
 							local seen = false
 							for _, x in ipairs(list) do if x[1] == key then seen = true end end
-							if not seen then list[#list + 1] = { key, key } end
+							if not seen then list[#list + 1] = { key, shown(key) } end
 						end
 					end
 				end
@@ -145,7 +148,7 @@ function ns.ShareInit(db)
 				end)
 				for _, x in ipairs(list) do
 					local c = chars[x[1]]
-					if c and c.class then x[2] = x[1] .. " (" .. (_G["LOCALIZED_CLASS_NAMES_MALE"] and _G["LOCALIZED_CLASS_NAMES_MALE"][c.class] or c.class) .. ")" end
+					if c and c.class then x[2] = shown(x[1]) .. " (" .. (_G["LOCALIZED_CLASS_NAMES_MALE"] and _G["LOCALIZED_CLASS_NAMES_MALE"][c.class] or c.class) .. ")" end
 				end
 				return list
 			end,
@@ -162,12 +165,12 @@ function ns.ShareInit(db)
 				local now = ownPart(db, me) or {}
 				-- a character's own profile is copied (ConsProfileAdopt), a shared one is used as it is
 				local new = p.profile or "Default"
-				local shownNew = new == "Default" and L["Default"] or new
+				local shownNew = new == "Default" and L["Default"] or shown(new)
 				if new == p.owner or new == "Default" then shownNew = L["copy of %s"]:format(shownNew) end
 				local cur = now.profile or "Default"
-				rows[#rows + 1] = { label = L["Consumables profile"], now = cur == "Default" and L["Default"] or cur, new = shownNew }
+				rows[#rows + 1] = { label = L["Consumables profile"], now = cur == "Default" and L["Default"] or shown(cur), new = shownNew }
 				if p.imbue and p.imbue[16] then
-					local function imbue(v) return (v == "AUTO" and L["AUTO"]) or (v == "LAST" and L["LAST"]) or v end
+					local function imbue(v) return ns.ImbueText and ns.ImbueText(v) or v end
 					rows[#rows + 1] = { label = L["Imbue main hand"], now = imbue((now.imbue and now.imbue[16]) or "AUTO"), new = imbue(p.imbue[16]) }
 				end
 				return rows

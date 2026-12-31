@@ -17,6 +17,7 @@
 - Consumables picker: no more empty boxes instead of signs on Russian clients.
 - German client: the picker's rotation tags are translated.
 - German client: Rebuff no longer says "you" under the icon and in its tooltip.
+- New-character import: shows the imbue by name instead of "AUTO" or "LAST", and character names without a dash at the end.
 
 ## 2.0.1
 

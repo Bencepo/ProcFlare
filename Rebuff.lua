@@ -263,6 +263,15 @@ local function imbueFor(slot)
 	return knows(pick.ranks[1][1]), spellIcon(pick.ranks[1][1]), IMBUE_TEXT.AUTO
 end
 
+-- For the new-character offer (Share.lua): a saved choice as text.
+function ns.ImbueText(choice)
+	if IMBUE_TEXT[choice] then return IMBUE_TEXT[choice] end
+	for _, im in ipairs(IMBUES) do
+		if im.key == choice then return spellName(im.ranks[1][1]) or choice end
+	end
+	return choice
+end
+
 -- An imbue you cast yourself: remembered for "Last used" (main hand only).
 local function imbueKeyOf(spell)
 	local name = spell and spellName(spell)
