@@ -16,5 +16,6 @@ ns.WhatsNew = {
 	{ 1, "Consumables picker: what an item does is easier to read (brighter text)." },
 	{ 1, "Consumables picker: no more empty boxes instead of signs on Russian clients." },
 	{ 1, "German client: the picker's rotation tags are translated." },
+	{ 1, "German client: Rebuff no longer says \"you\" under the icon and in its tooltip." },
 }
-ns.WhatsNewSum = "27cc22a8"
+ns.WhatsNewSum = "76f93e6c"

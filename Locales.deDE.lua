@@ -175,6 +175,7 @@ local de = {
 	["AUTO"] = "Automatisch",
 	["LAST"] = "Zuletzt benutzt",
 	["Rebuff: drag to move"] = "Rebuff: ziehen",
+	["you"] = "dich",
 	["out of range"] = "zu weit weg",
 	["ProcFlare Rebuff"] = "ProcFlare Rebuff",
 	["Drag to move. Click Done (or \"Done moving\" in the window) when finished."] = "Zum Verschieben ziehen. Danach auf Fertig klicken (auch im Fenster).",

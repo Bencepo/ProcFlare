@@ -730,7 +730,7 @@ end
 local function short(unit)
 	local n = UnitName(unit)
 	if not n or issecret(n) then return "" end
-	if (unit == "player") then return "you" end
+	if (unit == "player") then return L["you"] end
 	return n
 end
 

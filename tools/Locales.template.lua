@@ -433,6 +433,7 @@ local tr = {
 	["Window"] = "Window",
 	["you and the tanks of your group"] = "you and the tanks of your group",
 	["you and your group"] = "you and your group",
+	["you"] = "you",
 	["Your choice"] = "Your choice",
 	["Your class has no buffs to keep up."] = "Your class has no buffs to keep up.",
 	["Your class's reagents (e.g. Symbol of Kings, Sacred Candle, Arcane Powder): one chat line when you enter an instance below this count; Soul Shards below half of it."] = "Your class's reagents (e.g. Symbol of Kings, Sacred Candle, Arcane Powder): one chat line when you enter an instance below this count; Soul Shards below half of it.",
