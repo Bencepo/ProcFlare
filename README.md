@@ -27,6 +27,7 @@ WoW Forever with everything. Classic Era and Burning Crusade Classic Anniversary
 
 ## Good to know
 
+- English and German (Deutsch), following your game client's language.
 - Procs that only deal damage (Fiery Weapon) or grant an extra attack (Hand of Justice, Windfury) cannot be shown: Forever keeps the combat log from addons.
 - In restricted content (some boss fights, battlegrounds) Forever hides buff data. ProcFlare still tries Clearcasting there.
 - Rebuff in battlegrounds: Forever hides every buff there, so ProcFlare goes by what you cast yourself. Buffs from other players cannot be seen; a cast that does not land (a stronger buff is up) skips that player for a few minutes. Deaths reset a player at once.
