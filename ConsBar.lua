@@ -1047,7 +1047,7 @@ function picker.Fill()
 			b.name:SetText(C.itemName(it.id))
 			if readable(qr) and readable(qg) and readable(qb) then b.name:SetTextColor(qr, qg, qb) else setColor(b.name, T.text) end
 			b.eff:SetText(C.effectLine and C.effectLine(it.effect) or KIND_NAME[it.kind] or "")
-			setColor(b.eff, T.muted)
+			setColor(b.eff, T.text)
 			local c = C.itemCount(it.id)
 			b.count:SetText(readable(c) and ("×" .. c) or "")
 			setColor(b.count, T.text)

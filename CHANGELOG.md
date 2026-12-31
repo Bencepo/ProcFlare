@@ -13,6 +13,7 @@
 - Less CPU in raids: the consumables bar listens only to your own buff and weapon changes, and the weapon's tooltip is read only while the weapon warning is on.
 - Settings: the small page switch is easier to read, with larger and brighter text.
 - Consumables picker: the chosen "Auto best" or "Pinned" is no longer blurred.
+- Consumables picker: what an item does is easier to read (brighter text).
 
 ## 2.0.1
 
