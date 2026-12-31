@@ -12,5 +12,6 @@ ns.WhatsNew = {
 	{ 1, "Paladin: Infusion of Light no longer shows out of combat when the buff is not up, and no longer sticks after a loading screen." },
 	{ 1, "Less CPU in raids: the consumables bar listens only to your own buff and weapon changes, and the weapon's tooltip is read only while the weapon warning is on." },
 	{ 1, "Settings: the small page switch is easier to read, with larger and brighter text." },
+	{ 1, "Consumables picker: the chosen \"Auto best\" or \"Pinned\" is no longer blurred." },
 }
-ns.WhatsNewSum = "7c7bbb62"
+ns.WhatsNewSum = "b233d67a"

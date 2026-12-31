@@ -1120,6 +1120,7 @@ function picker.Fill()
 			s:SetPoint("LEFT", picker.sw, "LEFT", x, 0)
 			s.fill:SetVertexColor(accent[1], accent[2], accent[3], on and 1 or 0)
 			if on then s.text:SetTextColor(0.04, 0.03, 0.02) else setColor(s.text, T.text) end
+			s.text:SetShadowOffset(on and 0 or 1, on and 0 or -1) -- dark text on the accent needs no shadow
 			x = x + s:GetWidth()
 			s:Show()
 		end

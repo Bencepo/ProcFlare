@@ -12,6 +12,7 @@
 - Paladin: Infusion of Light no longer shows out of combat when the buff is not up, and no longer sticks after a loading screen.
 - Less CPU in raids: the consumables bar listens only to your own buff and weapon changes, and the weapon's tooltip is read only while the weapon warning is on.
 - Settings: the small page switch is easier to read, with larger and brighter text.
+- Consumables picker: the chosen "Auto best" or "Pinned" is no longer blurred.
 
 ## 2.0.1
 
