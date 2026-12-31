@@ -15,5 +15,6 @@ ns.WhatsNew = {
 	{ 1, "Consumables picker: the chosen \"Auto best\" or \"Pinned\" is no longer blurred." },
 	{ 1, "Consumables picker: what an item does is easier to read (brighter text)." },
 	{ 1, "Consumables picker: no more empty boxes instead of signs on Russian clients." },
+	{ 1, "German client: the picker's rotation tags are translated." },
 }
-ns.WhatsNewSum = "720a0d4e"
+ns.WhatsNewSum = "27cc22a8"

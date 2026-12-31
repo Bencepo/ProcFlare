@@ -1055,7 +1055,7 @@ function picker.Fill()
 			-- the rotation: "active" / "covered"
 			local state = rotOn and rot.states[it.id]
 			b.tag:SetFont(smallFont, 9, "")
-			b.tag:SetText(state or "")
+			b.tag:SetText(state == "active" and L["active"] or state == "covered" and L["covered"] or "")
 			setColor(b.tag, state == "active" and accent or T.muted)
 			b.star:SetShown(it == best)
 			setColor(b.star, accent)
