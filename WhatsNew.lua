@@ -14,5 +14,6 @@ ns.WhatsNew = {
 	{ 1, "Settings: the small page switch is easier to read, with larger and brighter text." },
 	{ 1, "Consumables picker: the chosen \"Auto best\" or \"Pinned\" is no longer blurred." },
 	{ 1, "Consumables picker: what an item does is easier to read (brighter text)." },
+	{ 1, "Consumables picker: no more empty boxes instead of signs on Russian clients." },
 }
-ns.WhatsNewSum = "9550f0b1"
+ns.WhatsNewSum = "720a0d4e"

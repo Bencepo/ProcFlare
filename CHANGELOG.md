@@ -14,6 +14,7 @@
 - Settings: the small page switch is easier to read, with larger and brighter text.
 - Consumables picker: the chosen "Auto best" or "Pinned" is no longer blurred.
 - Consumables picker: what an item does is easier to read (brighter text).
+- Consumables picker: no more empty boxes instead of signs on Russian clients.
 
 ## 2.0.1
 

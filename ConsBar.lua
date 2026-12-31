@@ -809,7 +809,7 @@ picker.footLine:SetHeight(1)
 picker.hint = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 picker.hint:SetPoint("BOTTOM", 0, 4)
 picker.hint:SetWordWrap(false)
-picker.hint:SetText(L["Click · put on the bar"])
+picker.hint:SetText(L["Click: put on the bar"])
 picker.empty = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 picker.empty:SetText(L["Nothing usable in your bags."])
 -- scroll position, a thin bar along the right edge of the rows
@@ -1049,7 +1049,7 @@ function picker.Fill()
 			b.eff:SetText(C.effectLine and C.effectLine(it.effect) or KIND_NAME[it.kind] or "")
 			setColor(b.eff, T.text)
 			local c = C.itemCount(it.id)
-			b.count:SetText(readable(c) and ("×" .. c) or "")
+			b.count:SetText(readable(c) and ((GetLocale() == "ruRU" and "x" or "×") .. c) or "") -- Russian fonts lack "×"
 			setColor(b.count, T.text)
 			b.count:SetFont(smallFont, 11, "")
 			-- the rotation: "active" / "covered"

@@ -402,7 +402,7 @@ do
 		end
 		parts[#parts + 1] = duration(e.minutes)
 		if #parts == 0 then return nil end
-		return table.concat(parts, " · ")
+		return table.concat(parts, LOCALE == "ruRU" and " - " or " · ") -- Russian fonts lack "·"
 	end
 end
 
