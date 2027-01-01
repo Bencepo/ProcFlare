@@ -173,6 +173,46 @@ function K.Parse(desc)
 end
 
 ---------------------------------------------------------------- other languages
+-- Lua's lower() leaves everything but A-Z alone: Cyrillic capitals (UTF-8) by hand.
+local LOW = { ["\208\129"] = "\209\145" } -- Ё
+for b = 144, 159 do LOW["\208" .. string.char(b)] = "\208" .. string.char(b + 32) end
+for b = 160, 175 do LOW["\208" .. string.char(b)] = "\209" .. string.char(b - 32) end
+local function lower(s) return (s:lower():gsub("\208[\129-\175]", LOW)) end
+K.Lower = lower
+
+-- Russian bends its words ("Сила", but "увеличивает силу"): a name of the game is compared word by word
+-- without its ending, and only at the start of a word ("усиливает" is no strength).
+local ENDING = { "а", "я", "о", "е", "ь", "ы", "и", "й", "у", "ю" }
+local CYR = "[\208\209][\128-\191]"
+local function cyrWords(s)
+	local out = {}
+	for w in s:gmatch("[%w\208\209\128-\191]+") do out[#out + 1] = w end
+	return out
+end
+local function stem(w)
+	for _, v in ipairs(ENDING) do
+		if #w > 6 and w:sub(-2) == v then return w:sub(1, -3) end
+	end
+	return w
+end
+local function cyrName(s)
+	if not s:find(CYR) then return nil end
+	local out = cyrWords(s)
+	for i, w in ipairs(out) do out[i] = stem(w) end
+	return out[1] and out or nil
+end
+-- Where the name starts in the text's words (an ending of at most two letters more), or nil.
+local function cyrFind(text, name)
+	for i = 1, #text - #name + 1 do
+		local all = true
+		for k, st in ipairs(name) do
+			local w = text[i + k - 1]
+			if not (w and w:sub(1, #st) == st and #w <= #st + 4) then all = false break end
+		end
+		if all then return i end
+	end
+end
+
 local function escape(s) return (s:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")) end
 
 -- The unit words of the game's duration formats: "%d Min." -> "min.", "%d |4Stunde:Stunden;" -> both.
@@ -182,25 +222,41 @@ local function unitWords(formats)
 		local rest = type(f) == "string" and f:match("%%d%s*(.+)$")
 		if rest then
 			local a, b = rest:match("^|4([^:;]+):([^;]+);")
-			for _, w in ipairs(a and { a, b } or { rest }) do out[#out + 1] = w:lower() end
+			for _, w in ipairs(a and { a, b } or { rest }) do out[#out + 1] = lower(w) end
 		end
 	end
 	return out
 end
 
--- The game's words, made once: o = { stats = { { global string, KEY } }, sec, min, hour = { format strings },
+-- The game's words, made once: o = { stats = { { global string, KEY } }, more = the same, only for Cyrillic, sec, min, hour = { format strings },
 -- health, mana, fed = global strings or spell names }.
 function K.Words(o)
 	local g = { stats = {}, units = {} }
 	for _, s in ipairs(o.stats or {}) do
-		if type(s[1]) == "string" and s[1] ~= "" then g.stats[#g.stats + 1] = { s[1]:lower(), s[2] } end
+		if type(s[1]) == "string" and s[1] ~= "" then
+			local cyr = cyrName(lower(s[1]))
+			if cyr then
+				g.cyr = g.cyr or {}
+				g.cyr[#g.cyr + 1] = { cyr, s[2] }
+			else
+				g.stats[#g.stats + 1] = { lower(s[1]), s[2] }
+			end
+		end
+	end
+	if g.cyr then
+		for _, s in ipairs(o.more or {}) do
+			local cyr = type(s[1]) == "string" and cyrName(lower(s[1]))
+			if cyr then g.cyr[#g.cyr + 1] = { cyr, s[2] } end
+		end
+		-- the longest first: "сила атаки" is attack power, not strength
+		table.sort(g.cyr, function(a, b) return #a[1] > #b[1] end)
 	end
 	for _, u in ipairs({ { o.sec, 1 / 60 }, { o.min, 1 }, { o.hour, 60 } }) do
 		for _, w in ipairs(unitWords(u[1] or {})) do g.units[#g.units + 1] = { w, u[2] } end
 	end
 	g.health = type(o.health) == "string" and o.health or nil
 	g.mana = type(o.mana) == "string" and o.mana or nil
-	g.fed = type(o.fed) == "string" and o.fed:lower() or nil
+	g.fed = type(o.fed) == "string" and lower(o.fed) or nil
 	return g
 end
 
@@ -208,8 +264,17 @@ end
 -- the largest number that is neither a percentage nor a duration (amount), a range "n to m" of health or
 -- mana (lo, hi, res), and whether it names Well Fed (fed).
 function K.Read(desc, g)
-	local d = desc:lower()
+	local d = lower(desc)
 	local e = { stats = {}, text = d, foreign = true }
+	local said = g.cyr and cyrWords(d)
+	for _, w in ipairs(g.cyr or {}) do
+		local at = cyrFind(said, w[1])
+		while at do
+			e.stats[w[2]] = true
+			for i = at, at + #w[1] - 1 do said[i] = "" end
+			at = cyrFind(said, w[1])
+		end
+	end
 	for _, w in ipairs(g.stats) do
 		if d:find(w[1], 1, true) then e.stats[w[2]] = true end
 	end
@@ -232,7 +297,8 @@ function K.Read(desc, g)
 	end
 	if #numbers == 2 then
 		for _, word in ipairs({ g.health or false, g.mana or false }) do
-			if word and d:find(word:lower(), 1, true) then e.lo, e.hi, e.res = numbers[1], numbers[2], word end
+			local cyr = word and cyrName(lower(word))
+			if word and (cyr and cyrFind(cyrWords(d), cyr) or d:find(lower(word), 1, true)) then e.lo, e.hi, e.res = numbers[1], numbers[2], word end
 		end
 	end
 	e.fed = g.fed and d:find(g.fed, 1, true) ~= nil or nil

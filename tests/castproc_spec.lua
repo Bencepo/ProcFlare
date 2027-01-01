@@ -130,6 +130,23 @@ fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 635)
 run()
 eq(sounds, 5, "out of combat: the glow alone is no proc")
 
+-- something speeds up only Flash of Light in a fight: that is not the new normal afterwards
+fire("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 635)
+run()
+buff, holy, flash, combat = nil, 2500, 1500, false
+aura()
+combat, flash = true, 1000
+aura()
+local before = sounds
+flash = 1500
+aura()
+eq(sounds, before, "Flash of Light back to normal is no proc")
+holy = 1500
+aura()
+eq(sounds, before + 1, "the proc still alerts after it")
+holy, combat = 2500, false
+aura()
+
 -- a glow that ended behind a loading screen (no HIDE) does not stay
 fire("PLAYER_ENTERING_WORLD")
 run()

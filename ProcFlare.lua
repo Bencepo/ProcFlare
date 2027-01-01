@@ -1013,10 +1013,11 @@ function ns.CastProcSource(c, hidden)
 		if not issecret(e) and e and e > 0 then return "spell id", e end
 		return "spell id"
 	end
-	-- the usual ratio is learnt also out of combat, so the first fight already knows it
+	-- the usual ratio is the last one seen out of combat without the buff: what speeds up one of the two spells
+	-- for a moment in a fight never becomes the new normal (then the proc would show for good)
 	local slow, fast = castTimeOf(spellName(c.spell)), castTimeOf(spellName(c.ref))
 	local ratio = slow and fast and fast > 0 and slow / fast
-	if ratio and ratio > (c.ratio or 0) then c.ratio = ratio end
+	if ratio and (not hidden or not c.ratio) then c.ratio = ratio end
 	if not hidden then return nil end
 	if c.glow then return "proc glow" end
 	-- rank 1 lowers 2.5 : 1.5 by 0.33, rank 2 by 0.67
