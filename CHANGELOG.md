@@ -1,13 +1,23 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
 
+- German translation: on a German client the addon speaks German.
+- Consumables, their buffs and procs are recognised by item and spell ID, so they work on every client language.
+- New: the proc alerts also run on Classic Era and Burning Crusade Classic Anniversary. Rebuff and the consumables bar follow Forever's rules and stay on Forever for now.
 - Share settings: Import no longer changes this character's own consumables profile; consumables settings come over only as added profiles. Export takes your latest consumables settings.
 - Role "Automatic" and the first sound pack follow a talent change at once, and are no longer guessed before the talents have loaded.
 - No Lua error from reading talents where WoW Forever hides values (battlegrounds).
 - The consumables bar keeps trying a little longer for item texts that load late, also for items looted later.
 - Paladin: Infusion of Light no longer shows out of combat when the buff is not up, and no longer sticks after a loading screen.
 - Less CPU in raids: the consumables bar listens only to your own buff and weapon changes, and the weapon's tooltip is read only while the weapon warning is on.
+- Settings: the small page switch is easier to read, with larger and brighter text.
+- Consumables picker: the chosen "Auto best" or "Pinned" is no longer blurred.
+- Consumables picker: what an item does is easier to read (brighter text).
+- Consumables picker: no more empty boxes instead of signs on Russian clients.
+- German client: the picker's rotation tags are translated.
+- German client: Rebuff no longer says "you" under the icon and in its tooltip.
+- New-character import: shows the imbue by name instead of "AUTO" or "LAST", and character names without a dash at the end.
 
 ## 2.0.1
 

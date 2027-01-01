@@ -2,7 +2,7 @@
 -- The buff cannot be read in a fight; Holy Light casting faster than usual shows the proc.
 -- luacheck: ignore 111 112 113 121 122 211 212
 local now, sounds, combat = 0, 0, false
-local holy, flash, buff = 2500, 1500, nil
+local holy, flash, buff, byId = 2500, 1500, nil, nil
 local timers, scripts = {}, {}
 
 local function dummy()
@@ -29,7 +29,7 @@ SlashCmdList = {}
 PlaySoundFile = function() sounds = sounds + 1 end
 PlaySound = PlaySoundFile
 C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
-local NAMES = { [426065] = "Infusion of Light", [635] = "Holy Light", [19750] = "Flash of Light" }
+local NAMES = { [437063] = "Infusion of Light", [635] = "Holy Light", [19750] = "Flash of Light" }
 C_Spell = {
 	GetSpellName = function(id) return NAMES[id] end,
 	GetSpellTexture = function() return 1 end,
@@ -44,11 +44,12 @@ C_SpellBook = { IsSpellKnown = function(id) return id == 426065 end }
 C_Secrets = { ShouldUnitAuraIndexBeSecret = function() return combat end }
 C_UnitAuras = {
 	GetAuraDataByIndex = function(_, i) if i == 1 then return buff end end,
-	GetPlayerAuraBySpellID = function() end,
-	GetAuraDataBySpellName = function() if not combat then return buff end end,
+	-- the game answers by spell id also in combat, when `byId` says so
+	GetPlayerAuraBySpellID = function(id) if byId and id == 437063 then return byId end end,
 }
 
 local ns = {}
+assert(loadfile("Locales.lua"))("ProcFlare", ns)
 assert(loadfile("ProcFlare.lua"))("ProcFlare", ns)
 local events
 for _, s in ipairs(scripts) do if s[2] == "OnEvent" then events = s end end
@@ -98,25 +99,36 @@ eq(sounds, 3, "glow: alert")
 fire("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 635)
 run()
 
--- the fight ends while the proc is up: the buff is readable now (its id is another one)
+-- the fight ends while the proc is up: the buff is in the list now
 now, holy = now + 1, 1500
 aura()
 eq(sounds, 4, "alert in the fight")
 combat = false
-buff = { auraInstanceID = 7, spellId = 99999, name = "Infusion of Light", icon = 1, duration = 15,
+buff = { auraInstanceID = 7, spellId = 437063, name = "Infusion of Light", icon = 1, duration = 15,
 	expirationTime = now + 10, applications = 0, isFromPlayerOrPlayerPet = true }
 aura()
 eq(sounds, 4, "after the fight: no second alert")
 
+-- in a fight, the buff answered by its spell id is enough (no glow, no faster cast)
+buff, holy, combat = nil, 2500, true
+aura()
+now = now + 20
+aura()
+byId = { expirationTime = now + 15 }
+aura()
+eq(sounds, 5, "spell id in combat")
+aura()
+eq(sounds, 5, "still up")
+
 -- out of combat the list is readable: no buff there means no proc, whatever the cast times say
-buff, holy = nil, 2500
+buff, byId, holy, combat = nil, nil, 2500, false
 aura()
 holy = 1500
 aura()
-eq(sounds, 4, "out of combat: cast time alone is no proc")
+eq(sounds, 5, "out of combat: cast time alone is no proc")
 fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 635)
 run()
-eq(sounds, 4, "out of combat: the glow alone is no proc")
+eq(sounds, 5, "out of combat: the glow alone is no proc")
 
 -- a glow that ended behind a loading screen (no HIDE) does not stay
 fire("PLAYER_ENTERING_WORLD")

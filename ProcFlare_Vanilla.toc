@@ -1,0 +1,26 @@
+## Interface: 11509
+## Title: ProcFlare
+## Notes: Lightweight proc alerts: big pulsing Clearcasting icon and small proc icons with countdown and sounds.
+## Notes-deDE: Schlanke Proc-Alarme: großes pulsierendes Freizaubern-Symbol und kleine Proc-Symbole mit Countdown und Sounds.
+## Author: Bencepo
+## Version: @project-version@
+## X-Website: https://bencepo.github.io/procflare/
+## X-License: All Rights Reserved
+## X-Curse-Project-ID: 1800929
+## X-Wago-ID: 4N2bLZNL
+## SavedVariables: ProcFlareDB
+## IconTexture: Interface\AddOns\ProcFlare\Icons\minimap
+## AddonCompartmentFunc: ProcFlare_OnCompartmentClick
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+Libs\BencepoUI\BencepoUI.lua
+Locales.lua
+Locales.deDE.lua
+ProcData.lua
+ProcFlare.lua
+OtherVersions.lua
+WhatsNew.lua
+Share.lua

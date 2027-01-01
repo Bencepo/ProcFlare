@@ -21,8 +21,13 @@
 - Move mode (shift-click the button): drag the alerts, the rebuff icon and the consumables bar; right-click a proc to mute it.
 - Rebuff key: Key Bindings > ProcFlare, or a macro with `/click ProcFlareRebuff`. Shift-drag the rebuff icon to move it.
 
+## Game versions
+
+WoW Forever with everything. Classic Era and Burning Crusade Classic Anniversary with the proc alerts; Rebuff and the consumables bar follow Forever's rules and are not included there.
+
 ## Good to know
 
+- English and German (Deutsch), following your game client's language.
 - Procs that only deal damage (Fiery Weapon) or grant an extra attack (Hand of Justice, Windfury) cannot be shown: Forever keeps the combat log from addons.
 - In restricted content (some boss fights, battlegrounds) Forever hides buff data. ProcFlare still tries Clearcasting there.
 - Rebuff in battlegrounds: Forever hides every buff there, so ProcFlare goes by what you cast yourself. Buffs from other players cannot be seen; a cast that does not land (a stronger buff is up) skips that player for a few minutes. Deaths reset a player at once.

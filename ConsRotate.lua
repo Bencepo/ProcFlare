@@ -13,6 +13,7 @@
 -- Strength comes from the use spell's description (ns.Cons.effectOf's text): the absorb amount of a
 -- protection potion ("absorbs 1950 to 3250 fire damage": 3250), else the stat amount ("increases agility
 -- by 25": 25), else 0. Ties: duration, then item level, then item id.
+-- On other clients than English: the largest number (e.amount) and the school by item id.
 -- Groups: protection potions by school ("ABS:fire"); stat potions by their stats ("STAT:AGI+CRIT"; a buff
 -- whose stats include all of the item's stats covers it too, so Elixir of the Mongoose covers Elixir of
 -- Agility); the rest by buff family, the spell name without its rank word ("FAM:free action").
@@ -35,6 +36,8 @@ local DROP = { "^greater ", "^major ", "^lesser ", "^superior ", "^minor ", "^mi
 -- The strength of an effect (see the top of the file).
 function R.Strength(e)
 	if type(e) ~= "table" or type(e.text) ~= "string" then return 0 end
+	-- other languages: the largest number of the text (ConsKind.lua, K.Read)
+	if e.foreign then return e.amount or 0 end
 	local t = e.text
 	local _, b = t:match("absorbs (%d+) to (%d+)")
 	if b then return tonumber(b) or 0 end
@@ -61,6 +64,7 @@ end
 function R.Group(e, name)
 	local t = type(e) == "table" and type(e.text) == "string" and e.text or ""
 	local school = t:match("absorbs %d+ to %d+ (%a+) damage") or t:match("absorbs %d+ (%a+) damage")
+	school = school or (type(e) == "table" and e.school) or nil
 	if school then return "ABS:" .. (SCHOOL[school] and school or "all"), nil end
 	local keys = {}
 	for k in pairs(type(e) == "table" and e.stats or {}) do keys[#keys + 1] = k end

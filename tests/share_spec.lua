@@ -16,6 +16,7 @@ end
 LibStub = function() return UI end
 
 local ns = { consKeys = { consBarSize = true, consBarBgColor = true } }
+assert(loadfile("Locales.lua"))("ProcFlare", ns)
 assert(loadfile("Share.lua"))("ProcFlare", ns)
 local db = { ccSound = -1, procSound = -2, scale = 100, consRotSpells = { [1] = true }, uiTab = "look", anchorPos = { 0, 0 },
 	consBarSize = 40 }

@@ -1,6 +1,7 @@
 -- ProcFlare: the shared windows of BencepoUI 33 (Report a bug, What's new, settings strings and the
 -- import offer on new characters). Copyright (c) 2026 Bencepo. All rights reserved.
 local ADDON, ns = ...
+local L = ns.L
 
 -- What a settings string leaves out: histories, caches, positions, debug flags and what is kept per
 -- character name (that part moves with the new-character offer).
@@ -16,6 +17,9 @@ local NOT_SHARED = {
 local OPTIONAL = { "procOpts", "style", "pack" }
 
 local function charKey() return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?") end
+
+-- On Forever GetRealmName() is empty: a character's key ends in "-", the text shown leaves that out.
+local function shown(name) return (name:gsub("%-$", "")) end
 
 local function copy(v)
 	if type(v) ~= "table" then return v end
@@ -51,7 +55,7 @@ local function addProfiles(db, new)
 		if type(name) == "string" and type(profile) == "table" then
 			local free, n = name, 1
 			while have[free] ~= nil and not same(have[free], profile) do
-				free = name .. (n == 1 and " (imported)" or (" (imported %d)"):format(n))
+				free = name .. (n == 1 and L[" (imported)"] or L[" (imported %d)"]:format(n))
 				n = n + 1
 			end
 			if have[free] == nil then have[free] = copy(profile) end
@@ -113,9 +117,9 @@ function ns.ShareInit(db)
 				UI:SettingsApply(db, rest, sharedKeys())
 				addProfiles(db, data.consProfiles)
 			end,
-			labels = { ccSound = "Clearcasting sound", procSound = "Proc sound", scale = "Icon size",
-				maxDuration = "Longest proc", look = "Window look", muted = "Muted procs", procOpts = "Per proc settings",
-				rebuffOn = "Rebuff: buffs checked", consProfiles = "Consumables profiles" },
+			labels = { ccSound = L["Clearcasting sound"], procSound = L["Proc sound"], scale = L["Icon size"],
+				maxDuration = L["Longest proc"], look = L["Window look"], muted = L["Muted procs"], procOpts = L["Per proc settings"],
+				rebuffOn = L["Rebuff: buffs checked"], consProfiles = L["Consumables profiles"] },
 		},
 		offer = {
 			has = function() return ownPart(db, me) ~= nil end,
@@ -127,7 +131,7 @@ function ns.ShareInit(db)
 						if key ~= me and ownPart(db, key) then
 							local seen = false
 							for _, x in ipairs(list) do if x[1] == key then seen = true end end
-							if not seen then list[#list + 1] = { key, key } end
+							if not seen then list[#list + 1] = { key, shown(key) } end
 						end
 					end
 				end
@@ -144,7 +148,7 @@ function ns.ShareInit(db)
 				end)
 				for _, x in ipairs(list) do
 					local c = chars[x[1]]
-					if c and c.class then x[2] = x[1] .. " (" .. (_G["LOCALIZED_CLASS_NAMES_MALE"] and _G["LOCALIZED_CLASS_NAMES_MALE"][c.class] or c.class) .. ")" end
+					if c and c.class then x[2] = shown(x[1]) .. " (" .. (_G["LOCALIZED_CLASS_NAMES_MALE"] and _G["LOCALIZED_CLASS_NAMES_MALE"][c.class] or c.class) .. ")" end
 				end
 				return list
 			end,
@@ -161,10 +165,13 @@ function ns.ShareInit(db)
 				local now = ownPart(db, me) or {}
 				-- a character's own profile is copied (ConsProfileAdopt), a shared one is used as it is
 				local new = p.profile or "Default"
-				if new == p.owner or new == "Default" then new = "copy of " .. new end
-				rows[#rows + 1] = { label = "Consumables profile", now = now.profile or "Default", new = new }
+				local shownNew = new == "Default" and L["Default"] or shown(new)
+				if new == p.owner or new == "Default" then shownNew = L["copy of %s"]:format(shownNew) end
+				local cur = now.profile or "Default"
+				rows[#rows + 1] = { label = L["Consumables profile"], now = cur == "Default" and L["Default"] or shown(cur), new = shownNew }
 				if p.imbue and p.imbue[16] then
-					rows[#rows + 1] = { label = "Imbue main hand", now = (now.imbue and now.imbue[16]) or "AUTO", new = p.imbue[16] }
+					local function imbue(v) return ns.ImbueText and ns.ImbueText(v) or v end
+					rows[#rows + 1] = { label = L["Imbue main hand"], now = imbue((now.imbue and now.imbue[16]) or "AUTO"), new = imbue(p.imbue[16]) }
 				end
 				return rows
 			end,

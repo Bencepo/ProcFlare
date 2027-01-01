@@ -17,6 +17,7 @@
 -- role wants. No item lists. Attributes of the secure buttons change only out of combat.
 
 local _, ns = ...
+local L = ns.L
 local floor, max, min = math.floor, math.max, math.min
 local format = string.format
 local ipairs, pairs, pcall, tostring, type, wipe = ipairs, pairs, pcall, tostring, type, wipe
@@ -68,12 +69,12 @@ local BG = { 0.055, 0.063, 0.141 }
 
 -- The kinds, in bar order: key, name, icon when there is nothing to show (samples in Edit Mode).
 local KINDS = {
-	{ "FOOD", "Food" }, { "DRINK", "Water" }, { "BUFFFOOD", "Buff food" },
-	{ "HEALING", "Healing potion" }, { "HEALTHSTONE", "Healthstone" }, { "MANA", "Mana potion" },
-	{ "RUNE", "Rune" }, { "POTION", "Other potion" }, { "PROTECTION", "Protection potion" },
-	{ "FLASK", "Flask" }, { "ELIXIR", "Elixir" }, { "JUJU", "Juju" }, { "SCROLL", "Scroll" },
-	{ "BANDAGE", "Bandage" }, { "WEAPON", "Weapon oil or stone" }, { "EXPLOSIVE", "Explosive" },
-	{ "QUEST", "Quest item" }, { "HEARTH", "Hearthstone" }, { "CUSTOM", "Your own slot" },
+	{ "FOOD", L["Food"] }, { "DRINK", L["Water"] }, { "BUFFFOOD", L["Buff food"] },
+	{ "HEALING", L["Healing potion"] }, { "HEALTHSTONE", L["Healthstone"] }, { "MANA", L["Mana potion"] },
+	{ "RUNE", L["Rune"] }, { "POTION", L["Other potion"] }, { "PROTECTION", L["Protection potion"] },
+	{ "FLASK", L["Flask"] }, { "ELIXIR", L["Elixir"] }, { "JUJU", L["Juju"] }, { "SCROLL", L["Scroll"] },
+	{ "BANDAGE", L["Bandage"] }, { "WEAPON", L["Weapon oil or stone"] }, { "EXPLOSIVE", L["Explosive"] },
+	{ "QUEST", L["Quest item"] }, { "HEARTH", L["Hearthstone"] }, { "CUSTOM", L["Your own slot"] },
 }
 local KIND_NAME = {}
 for _, k in ipairs(KINDS) do KIND_NAME[k[1]] = k[2] end
@@ -98,11 +99,11 @@ local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 -- Key bindings (Esc > Key Bindings > ProcFlare consumables, Bindings.xml): one per kind, so a key stays
 -- on its kind when other buttons come and go. Each kind has its own button, ProcFlareConsBar<KEY>.
-_G.BINDING_HEADER_PROCFLARECONS = "ProcFlare consumables"
+_G.BINDING_HEADER_PROCFLARECONS = L["ProcFlare consumables"]
 local function bindName(key) return "CLICK ProcFlareConsBar" .. key .. ":LeftButton" end
 for _, k in ipairs(KINDS) do
 	if k[1] == "CUSTOM" then
-		for i = 1, 4 do _G["BINDING_NAME_" .. bindName("CUSTOM" .. i)] = "Your own slot " .. i end
+		for i = 1, 4 do _G["BINDING_NAME_" .. bindName("CUSTOM" .. i)] = format(L["Your own slot %d"], i) end
 	else
 		_G["BINDING_NAME_" .. bindName(k[1])] = k[2]
 	end
@@ -134,10 +135,10 @@ end
 -- Kept per item (the use spell's text is cached as well): kinds are only worked out again for items
 -- whose name had not loaded yet.
 local kindCache = {}
-local function kindOf(id, e, classId, subId, name)
+local function kindOf(id, e, classId, subId, name, spell)
 	local k = kindCache[id]
 	if k ~= nil then return k or nil end
-	k = Kind.Bar(id, e, classId, subId, name)
+	k = Kind.Bar(id, e, classId, subId, C.english and name or "", C.refOf(spell))
 	if C_Item.GetItemNameByID and C_Item.GetItemNameByID(id) then kindCache[id] = k or false end
 	return k
 end
@@ -153,7 +154,7 @@ local function better(want)
 		for k in pairs(b.effect.stats) do if want[k] then ub = true end end
 		if ua ~= ub then return ua end
 		-- food: Well Fed before plain food
-		local fa, fb = a.effect.text:find("well fed", 1, true) ~= nil, b.effect.text:find("well fed", 1, true) ~= nil
+		local fa, fb = Kind.Fed(a.effect), Kind.Fed(b.effect)
 		if fa ~= fb then return fa end
 		if a.level ~= b.level then return a.level > b.level end
 		return a.id < b.id
@@ -173,15 +174,13 @@ local function scan()
 			if readable(id) and not items[id] then
 				local _, spell = C_Item.GetItemSpell(id)
 				if readable(spell) then
-					local e = C.effectOf(spell)
+					local e = C.effectOf(spell, id)
 					if not e then
 						pending = true
 					else
 						local _, _, _, _, _, classId, subId = C_Item.GetItemInfoInstant(id)
-						local kind = kindOf(id, e, classId, subId, C.itemName(id))
-						local t = e.text
-						if kind == "WEAPON" and wsub and ((t:find("blunt", 1, true) and not C.BLUNT[wsub])
-							or (t:find("sharp", 1, true) and C.BLUNT[wsub])) then
+						local kind = kindOf(id, e, classId, subId, C.itemName(id), spell)
+						if kind == "WEAPON" and wsub and not Kind.Fits(e, C.BLUNT[wsub]) then
 							kind = nil
 						end
 						if kind and C.usable(id, bag, slot) then
@@ -322,24 +321,24 @@ local function onEnter(self)
 		GameTooltip:SetItemByID(r.id)
 	else
 		GameTooltip:AddLine(KIND_NAME[r.kind])
-		GameTooltip:AddLine(r.glow and "None in your bags." or "An empty slot of your own.", 0.8, 0.8, 0.8, true)
+		GameTooltip:AddLine(r.glow and L["None in your bags."] or L["An empty slot of your own."], 0.8, 0.8, 0.8, true)
 	end
 	if r.glow then
 		GameTooltip:AddLine(" ")
-		GameTooltip:AddLine("Missing: " .. C.missingText(r.glow), 1, 0.82, 0.3, true)
+		GameTooltip:AddLine(format(L["Missing: %s"], C.missingText(r.glow)), 1, 0.82, 0.3, true)
 	elseif r.id and r.rot then
 		GameTooltip:AddLine(" ")
-		GameTooltip:AddLine("Rotation: " .. KIND_NAME[r.kind], 0.45, 0.83, 0.78)
-		GameTooltip:AddLine(r.rotDone and "All of them are up; this one runs out first."
-			or "The strongest not up yet; after its buff comes the next one.", 0.8, 0.8, 0.8, true)
+		GameTooltip:AddLine(format(L["Rotation: %s"], KIND_NAME[r.kind]), 0.45, 0.83, 0.78)
+		GameTooltip:AddLine(r.rotDone and L["All of them are up; this one runs out first."]
+			or L["The strongest not up yet; after its buff comes the next one."], 0.8, 0.8, 0.8, true)
 		if InCombatLockdown() then
-			GameTooltip:AddLine("In combat the rotation waits for the end of the fight.", 0.8, 0.8, 0.8, true)
+			GameTooltip:AddLine(L["In combat the rotation waits for the end of the fight."], 0.8, 0.8, 0.8, true)
 		end
 	elseif r.id then
 		GameTooltip:AddLine(" ")
-		GameTooltip:AddLine((r.pinned and "Kept on the bar: " or "Best in your bags: ") .. KIND_NAME[r.kind], 0.45, 0.83, 0.78)
+		GameTooltip:AddLine(format(r.pinned and L["Kept on the bar: %s"] or L["Best in your bags: %s"], KIND_NAME[r.kind]), 0.45, 0.83, 0.78)
 	end
-	GameTooltip:AddLine(r.id and "Left-click: use. Right-click: choose the item." or "Right-click: choose an item.",
+	GameTooltip:AddLine(r.id and L["Left-click: use. Right-click: choose the item."] or L["Right-click: choose an item."],
 		0.55, 0.59, 0.65, true)
 	GameTooltip:Show()
 end
@@ -810,9 +809,9 @@ picker.footLine:SetHeight(1)
 picker.hint = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 picker.hint:SetPoint("BOTTOM", 0, 4)
 picker.hint:SetWordWrap(false)
-picker.hint:SetText("Click · put on the bar")
+picker.hint:SetText(L["Click: put on the bar"])
 picker.empty = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-picker.empty:SetText("Nothing usable in your bags.")
+picker.empty:SetText(L["Nothing usable in your bags."])
 -- scroll position, a thin bar along the right edge of the rows
 picker.thumb = solid(picker, "ARTWORK")
 picker.thumb:SetWidth(2)
@@ -823,7 +822,7 @@ picker.sw = CreateFrame("Frame", nil, picker, "BackdropTemplate")
 picker.sw:SetHeight(SWITCH_H)
 picker.sw:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
 picker.seg = {}
-for i, label in ipairs({ "Auto best", "Pinned", "Remove slot" }) do
+for i, label in ipairs({ L["Auto best"], L["Pinned"], L["Remove slot"] }) do
 	local s = CreateFrame("Button", nil, picker.sw)
 	s:SetHeight(SWITCH_H - 4)
 	s.fill = solid(s)
@@ -834,10 +833,9 @@ for i, label in ipairs({ "Auto best", "Pinned", "Remove slot" }) do
 	s:SetScript("OnClick", function() picker.Switch(i) end)
 	picker.seg[i] = s
 end
-picker.seg[1].tip = "The best item in your bags for your role, chosen by itself; with the rotation on, the "
-	.. "strongest one whose buff is not up yet."
-picker.seg[2].tip = "Keep the item on the button now; a click on a row puts another one there."
-picker.seg[3].tip = "Take this slot of your own off the bar."
+picker.seg[1].tip = L["The best item in your bags for your role, chosen by itself; with the rotation on, the strongest one whose buff is not up yet."]
+picker.seg[2].tip = L["Keep the item on the button now; a click on a row puts another one there."]
+picker.seg[3].tip = L["Take this slot of your own off the bar."]
 for _, s in ipairs(picker.seg) do
 	s:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -950,8 +948,8 @@ function picker.Row(i)
 	b.pin:SetScript("OnEnter", function(self)
 		local on = self:GetParent().pinned
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetText(on and "Pinned to the bar" or "Pin to the bar", 1, 1, 1)
-		GameTooltip:AddLine(on and "Click: back to the best item for your role." or "Click: keep this item on the button.",
+		GameTooltip:SetText(on and L["Pinned to the bar"] or L["Pin to the bar"], 1, 1, 1)
+		GameTooltip:AddLine(on and L["Click: back to the best item for your role."] or L["Click: keep this item on the button."],
 			nil, nil, nil, true)
 		GameTooltip:Show()
 	end)
@@ -1049,15 +1047,15 @@ function picker.Fill()
 			b.name:SetText(C.itemName(it.id))
 			if readable(qr) and readable(qg) and readable(qb) then b.name:SetTextColor(qr, qg, qb) else setColor(b.name, T.text) end
 			b.eff:SetText(C.effectLine and C.effectLine(it.effect) or KIND_NAME[it.kind] or "")
-			setColor(b.eff, T.muted)
+			setColor(b.eff, T.text)
 			local c = C.itemCount(it.id)
-			b.count:SetText(readable(c) and ("×" .. c) or "")
+			b.count:SetText(readable(c) and ((GetLocale() == "ruRU" and "x" or "×") .. c) or "") -- Russian fonts lack "×"
 			setColor(b.count, T.text)
 			b.count:SetFont(smallFont, 11, "")
 			-- the rotation: "active" / "covered"
 			local state = rotOn and rot.states[it.id]
 			b.tag:SetFont(smallFont, 9, "")
-			b.tag:SetText(state or "")
+			b.tag:SetText(state == "active" and L["active"] or state == "covered" and L["covered"] or "")
 			setColor(b.tag, state == "active" and accent or T.muted)
 			b.star:SetShown(it == best)
 			setColor(b.star, accent)
@@ -1122,6 +1120,7 @@ function picker.Fill()
 			s:SetPoint("LEFT", picker.sw, "LEFT", x, 0)
 			s.fill:SetVertexColor(accent[1], accent[2], accent[3], on and 1 or 0)
 			if on then s.text:SetTextColor(0.04, 0.03, 0.02) else setColor(s.text, T.text) end
+			s.text:SetShadowOffset(on and 0 or 1, on and 0 or -1) -- dark text on the accent needs no shadow
 			x = x + s:GetWidth()
 			s:Show()
 		end
@@ -1368,7 +1367,7 @@ handle.bg:SetAllPoints()
 handle.bg:SetColorTexture(0.1, 0.4, 0.8, 0.35)
 handle.text = handle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 handle.text:SetPoint("BOTTOMLEFT", handle, "TOPLEFT", 0, 3)
-handle.text:SetText("Consumables bar: drag to move")
+handle.text:SetText(L["Consumables bar: drag to move"])
 handle:Hide()
 handle:SetScript("OnDragStart", function()
 	if not InCombatLockdown() then bar:StartMoving() end
@@ -1470,7 +1469,7 @@ function ns.ConsBarInit(saved, prefix)
 	end)
 	local UI = LibStub and LibStub("BencepoUI-1.0", true)
 	if UI and UI.EditMode then
-		UI:EditMode(bar, { addon = "ProcFlare", label = "ProcFlare consumables bar", theme = ns.T, pad = 0,
+		UI:EditMode(bar, { addon = "ProcFlare", label = L["ProcFlare consumables bar"], theme = ns.T, pad = 0,
 			onEnter = function()
 				if not db.consBar then return false end
 				closePicker()
@@ -1484,12 +1483,12 @@ function ns.ConsBarInit(saved, prefix)
 				rebuild()
 			end,
 			onMoved = savePlace,
-			sliders = { { "Size", 50, 200, 10, function() return db.consBarScale end,
+			sliders = { { L["Size"], 50, 200, 10, function() return db.consBarScale end,
 				function(v)
 					db.consBarScale = v
 					applyLayout()
 					if ns.win then ns.win:Refresh() end
-				end, function(v) return v .. " %" end, "Size of the consumables bar in percent." } } })
+				end, function(v) return v .. " %" end, L["Size of the consumables bar in percent."] } } })
 	end
 	rebuild()
 end
@@ -1560,24 +1559,24 @@ end
 local WARN_OF = { FLASK = "FLASK", ELIXIR = "ELIXIR", SCROLL = "SCROLL", BUFFFOOD = "FOOD", WEAPON = "WEAPON",
 	HEALING = "HEALPOT", MANA = "MANAPOT", EXPLOSIVE = "BOMB" }
 local WARN_TIP = {
-	FLASK = "Glows in a dungeon or raid when you have no flask on.",
-	ELIXIR = "Glows when an elixir your role wants is missing (one per stat, none for a stat a class buff gives).",
-	SCROLL = "Glows when a scroll your role wants is missing.",
-	BUFFFOOD = "Glows when you are not Well Fed. Dragonbreath Chili and drinks: the Warnings page.",
-	WEAPON = "Glows when your main hand has no weapon oil or stone.",
-	HEALING = "Red count below the limit on the Warnings page, and one chat line when you enter an instance.",
-	MANA = "Red count below the limit on the Warnings page, and one chat line when you enter an instance.",
-	EXPLOSIVE = "Red count below the limit on the Warnings page, and one chat line when you enter an instance.",
+	FLASK = L["Glows in a dungeon or raid when you have no flask on."],
+	ELIXIR = L["Glows when an elixir your role wants is missing (one per stat, none for a stat a class buff gives)."],
+	SCROLL = L["Glows when a scroll your role wants is missing."],
+	BUFFFOOD = L["Glows when you are not Well Fed. Dragonbreath Chili and drinks: the Warnings page."],
+	WEAPON = L["Glows when your main hand has no weapon oil or stone."],
+	HEALING = L["Red count below the limit on the Warnings page, and one chat line when you enter an instance."],
+	MANA = L["Red count below the limit on the Warnings page, and one chat line when you enter an instance."],
+	EXPLOSIVE = L["Red count below the limit on the Warnings page, and one chat line when you enter an instance."],
 }
 local TILE_GAP = 6
 local TILE_BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 }
 
 -- Settings: the tiles, one per kind, with the bar's and the warnings' main switches above them.
-function ns.ConsBarGrid(win, L, R)
+function ns.ConsBarGrid(win, LX, R)
 	local UI = LibStub and LibStub("BencepoUI-1.0", true)
-	local sec = win:Section("constiles", "Items on the bar", 40, "bag")
+	local sec = win:Section("constiles", L["Items on the bar"], 40, "bag")
 	local width = (sec:GetWidth() or 0) > 0 and sec:GetWidth() or 520
-	local inner = width - 2 * L
+	local inner = width - 2 * LX
 	-- four columns where the width allows, at least two
 	local cols = max(2, min(4, floor((inner + TILE_GAP) / (104 + TILE_GAP))))
 	local w = floor((inner - TILE_GAP * (cols - 1)) / cols)
@@ -1589,32 +1588,27 @@ function ns.ConsBarGrid(win, L, R)
 	probe:SetWidth(w - 8)
 	probe:SetWordWrap(true)
 	for _, k in ipairs(KINDS) do
-		probe:SetText(k[1] == "CUSTOM" and "Your own slots" or k[2])
+		probe:SetText(k[1] == "CUSTOM" and L["Your own slots"] or k[2])
 		nameH = max(nameH, math.ceil(probe:GetStringHeight() or 0))
 	end
 	probe:Hide()
 	local TILE_H = nameH + 50
-	sec:Check(L, -6, "Consumables bar", "A bar with one button per kind of consumable: the best item in your bags, "
-		.. "its count, cooldown and buff time. Left-click uses it; right-click chooses the item. Only items your "
-		.. "character can use. Key bindings: Esc > Key Bindings > ProcFlare consumables.",
+	sec:Check(LX, -6, L["Consumables bar"], L["A bar with one button per kind of consumable: the best item in your bags, its count, cooldown and buff time. Left-click uses it; right-click chooses the item. Only items your character can use. Key bindings: Esc > Key Bindings > ProcFlare consumables."],
 		function() return db.consBar end, function(v)
 			db.consBar = v
 			closePicker()
 			rebuild()
 		end)
-	sec:Check(R, -6, "Warnings in instances", "In a dungeon or raid, and for two minutes after a ready "
-		.. "check, the bar's buttons glow for the flask, elixirs, Well Fed food and weapon oil or stone your role is "
-		.. "missing. Out of combat the bar then shows, whatever its own setting says. Which kinds: \"Warn\" on the "
-		.. "tiles.", function() return db.consGlow end, function(v)
+	sec:Check(R, -6, L["Warnings in instances"], L["In a dungeon or raid, and for two minutes after a ready check, the bar's buttons glow for the flask, elixirs, Well Fed food and weapon oil or stone your role is missing. Out of combat the bar then shows, whatever its own setting says. Which kinds: \"Warn\" on the tiles."], function() return db.consGlow end, function(v)
 			db.consGlow = v
 			if ns.ConsRefresh then ns.ConsRefresh() end
 		end)
 	local T = sec.T
 	local tiles = {}
 	for i, k in ipairs(KINDS) do
-		local kind, name = k[1], (k[1] == "CUSTOM" and "Your own slots" or k[2])
+		local kind, name = k[1], (k[1] == "CUSTOM" and L["Your own slots"] or k[2])
 		local col, row = (i - 1) % cols, floor((i - 1) / cols)
-		local x, y = L + col * (w + TILE_GAP), -32 - row * (TILE_H + TILE_GAP)
+		local x, y = LX + col * (w + TILE_GAP), -32 - row * (TILE_H + TILE_GAP)
 		local tile = CreateFrame("Frame", nil, sec, "BackdropTemplate")
 		tile:SetSize(w, TILE_H)
 		tile:SetPoint("TOPLEFT", x, y)
@@ -1644,31 +1638,30 @@ function ns.ConsBarGrid(win, L, R)
 			local _, item = ns.ConsBarIcon(kind)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetText(name, 1, 1, 1)
-			GameTooltip:AddLine(item and ("On the bar: " .. item) or "None in your bags.", nil, nil, nil, true)
+			GameTooltip:AddLine(item and format(L["On the bar: %s"], item) or L["None in your bags."], nil, nil, nil, true)
 			GameTooltip:Show()
 		end)
 		hold:SetScript("OnLeave", function() GameTooltip:Hide() end)
 		-- the two switches, right of the icon; short labels, the full name in the tooltip
 		local barKey, warnKey = "consBarKind" .. kind, WARN_OF[kind] and ("consKind" .. WARN_OF[kind])
 		local sx = x + 48
-		local on = sec:Check(sx, y - nameH - 8, name .. ": on the bar", kind == "CUSTOM"
-			and "Your own slots on the bar (right-click a button of the bar to add one)."
-			or "A button for it on the bar, with the best item in your bags. Off: it shows only while its warning "
-			.. "has something missing.", function() return db[barKey] ~= false end, function(v)
+		local on = sec:Check(sx, y - nameH - 8, format(L["%s: on the bar"], name), kind == "CUSTOM"
+			and L["Your own slots on the bar (right-click a button of the bar to add one)."]
+			or L["A button for it on the bar, with the best item in your bags. Off: it shows only while its warning has something missing."], function() return db[barKey] ~= false end, function(v)
 				db[barKey] = v
 				rebuild()
 			end)
-		on.label:SetText("Bar")
+		on.label:SetText(L["Bar"])
 		on.label:SetFontObject("GameFontHighlightSmall")
 		on:SetHitRectInsets(0, -30, -3, -3)
 		on:SetFrameLevel(tile:GetFrameLevel() + 2)
 		if warnKey then
-			local warn = sec:Check(sx, y - nameH - 28, name .. ": warn", WARN_TIP[kind],
+			local warn = sec:Check(sx, y - nameH - 28, format(L["%s: warn"], name), WARN_TIP[kind],
 				function() return db[warnKey] ~= false end, function(v)
 					db[warnKey] = v
 					if ns.ConsRefresh then ns.ConsRefresh() end
 				end)
-			warn.label:SetText("Warn")
+			warn.label:SetText(L["Warn"])
 			warn.label:SetFontObject("GameFontHighlightSmall")
 			warn:SetHitRectInsets(0, -36, -3, -3)
 			warn:SetFrameLevel(tile:GetFrameLevel() + 2)
@@ -1694,8 +1687,8 @@ end
 
 -- Settings: the Bar page of ProcFlare's Consumables tab: the bar's layout (with the picker's place), when
 -- it shows, the potion rotation. The bar's main switch is above the tiles (ns.ConsBarGrid, Items page).
-function ns.ConsBarOptions(win, L, R)
-	local sec = win:Section("consbar", "Bar layout", 266, "grid")
+function ns.ConsBarOptions(win, LX, R)
+	local sec = win:Section("consbar", L["Bar layout"], 266, "grid")
 	local function set(key, layout)
 		return function(v)
 			db[key] = v
@@ -1704,8 +1697,8 @@ function ns.ConsBarOptions(win, L, R)
 		end
 	end
 	local function pct(v) return v .. " %" end
-	sec:Dropdown(L, -6, "Direction", 170, { { "RIGHT", "Left to right" }, { "LEFT", "Right to left" },
-		{ "DOWN", "Top to bottom" }, { "UP", "Bottom to top" } }, function() return db.consBarDir end,
+	sec:Dropdown(LX, -6, L["Direction"], 170, { { "RIGHT", L["Left to right"] }, { "LEFT", L["Right to left"] },
+		{ "DOWN", L["Top to bottom"] }, { "UP", L["Bottom to top"] } }, function() return db.consBarDir end,
 		function(v)
 			-- the corner the buttons now start from stays where it is on the screen
 			local c = bar:IsShown() and cornerPos(CORNER[v] or "TOPLEFT")
@@ -1714,80 +1707,74 @@ function ns.ConsBarOptions(win, L, R)
 			applyLayout()
 			rebuild()
 		end,
-		"The way the buttons run. After \"Per row\" buttons a new row (or column) starts.")
-	sec:Slider(R, -10, "Bar size", 50, 200, 10, function() return db.consBarScale end, set("consBarScale", true),
-		"Size of the whole bar in percent.", 170, pct)
-	sec:Slider(L, -54, "Per row", 1, 24, 1, function() return db.consBarPerRow end, set("consBarPerRow"),
-		"Buttons in a row (in a column when they run up or down) before the next one starts.", 170)
-	sec:Slider(R, -54, "Button size", 24, 56, 2, function() return db.consBarButton end, set("consBarButton"),
-		"Size of one button in pixels, before the bar size. Dropped next to action buttons with Snap on, the bar "
-		.. "takes their size and spacing.", 170)
-	sec:Slider(L, -92, "Spacing", 0, 16, 1, function() return db.consBarGap end, set("consBarGap"),
-		"Space between the buttons in pixels.", 170)
-	sec:Slider(R, -92, "Background opacity", 0, 100, 5, function() return db.consBarBgAlpha end, set("consBarBgAlpha"),
-		"How solid the background is.", 170, pct)
-	sec:Slider(L, -130, "Opacity in combat", 0, 100, 5, function() return db.consBarAlphaIn end, function(v)
+		L["The way the buttons run. After \"Per row\" buttons a new row (or column) starts."])
+	sec:Slider(R, -10, L["Bar size"], 50, 200, 10, function() return db.consBarScale end, set("consBarScale", true),
+		L["Size of the whole bar in percent."], 170, pct)
+	sec:Slider(LX, -54, L["Per row"], 1, 24, 1, function() return db.consBarPerRow end, set("consBarPerRow"),
+		L["Buttons in a row (in a column when they run up or down) before the next one starts."], 170)
+	sec:Slider(R, -54, L["Button size"], 24, 56, 2, function() return db.consBarButton end, set("consBarButton"),
+		L["Size of one button in pixels, before the bar size. Dropped next to action buttons with Snap on, the bar takes their size and spacing."], 170)
+	sec:Slider(LX, -92, L["Spacing"], 0, 16, 1, function() return db.consBarGap end, set("consBarGap"),
+		L["Space between the buttons in pixels."], 170)
+	sec:Slider(R, -92, L["Background opacity"], 0, 100, 5, function() return db.consBarBgAlpha end, set("consBarBgAlpha"),
+		L["How solid the background is."], 170, pct)
+	sec:Slider(LX, -130, L["Opacity in combat"], 0, 100, 5, function() return db.consBarAlphaIn end, function(v)
 		db.consBarAlphaIn = v
 		ns.ConsBarAlpha()
-	end, "How solid the bar is in combat. 0: invisible, but still clickable and its key bindings work.", 170, pct)
-	sec:Slider(R, -130, "Opacity out of combat", 0, 100, 5, function() return db.consBarAlphaOut end, function(v)
+	end, L["How solid the bar is in combat. 0: invisible, but still clickable and its key bindings work."], 170, pct)
+	sec:Slider(R, -130, L["Opacity out of combat"], 0, 100, 5, function() return db.consBarAlphaOut end, function(v)
 		db.consBarAlphaOut = v
 		ns.ConsBarAlpha()
-	end, "How solid the bar is out of combat.", 170, pct)
-	sec:Check(L, -170, "Background", "A background behind the bar, in the colour and opacity set here.",
+	end, L["How solid the bar is out of combat."], 170, pct)
+	sec:Check(LX, -170, L["Background"], L["A background behind the bar, in the colour and opacity set here."],
 		function() return db.consBarBack end, set("consBarBack"))
-	sec:Check(R, -170, "Coloured borders", "Button borders in the colour below (the window's accent until you pick "
-		.. "one); off: black.", function() return db.consBarBorder end, set("consBarBorder"))
-	sec:Swatch(L, -196, "Background colour", "The colour behind the bar.",
+	sec:Check(R, -170, L["Coloured borders"], L["Button borders in the colour below (the window's accent until you pick one); off: black."], function() return db.consBarBorder end, set("consBarBorder"))
+	sec:Swatch(LX, -196, L["Background colour"], L["The colour behind the bar."],
 		function() return db.consBarBgColor or BG end, function(c)
 			db.consBarBgColor = { c[1], c[2], c[3] }
 			rebuild()
 		end)
-	sec:Swatch(R, -196, "Border colour", "The colour of the button borders.",
+	sec:Swatch(R, -196, L["Border colour"], L["The colour of the button borders."],
 		function() return ns.ConsBarBorderColor() end, function(c)
 			db.consBarBorderColor = { c[1], c[2], c[3] }
 			rebuild()
 		end)
-	sec:Dropdown(L, -220, "Picker position", 170, { { "AUTO", "Auto" }, { "ABOVE", "Above" }, { "BELOW", "Below" },
-		{ "RIGHT", "Right" }, { "LEFT", "Left" } }, function() return db.consBarPicker or "AUTO" end, function(v)
+	sec:Dropdown(LX, -220, L["Picker position"], 170, { { "AUTO", L["Auto"] }, { "ABOVE", L["Above"] }, { "BELOW", L["Below"] },
+		{ "RIGHT", L["Right"] }, { "LEFT", L["Left"] } }, function() return db.consBarPicker or "AUTO" end, function(v)
 			db.consBarPicker = v
 			closePicker()
-		end, "Where the item picker opens next to its button (right-click a button). Auto: above the button on a "
-		.. "horizontal bar (below without room above), to the right on a vertical bar (left without room).")
-	local reset = sec:Button("Default colours", 140, function()
+		end, L["Where the item picker opens next to its button (right-click a button). Auto: above the button on a horizontal bar (below without room above), to the right on a vertical bar (left without room)."])
+	local reset = sec:Button(L["Default colours"], 140, function()
 		db.consBarBgColor, db.consBarBorderColor = nil, nil
 		rebuild()
 		if ns.win then ns.win:Refresh() end
-	end, "Background and borders in ProcFlare's colours again.")
+	end, L["Background and borders in ProcFlare's colours again."])
 	reset:SetPoint("TOPLEFT", R, -236)
 
-	local vis = win:Section("consbarshow", "When the bar shows", 112, "eye")
-	vis:Dropdown(L, -6, "Show", 200, { { "ALWAYS", "Always" }, { "COMBAT", "Only in combat" },
-		{ "NOCOMBAT", "Only out of combat" } }, function() return db.consBarShow end, set("consBarShow"),
-		"In combat the bar shows and hides by itself; its key bindings work while it is hidden.")
-	vis:Check(R, -8, "Only in dungeons and raids", "Hidden outside instances.", function() return db.consBarInstance end,
+	local vis = win:Section("consbarshow", L["When the bar shows"], 112, "eye")
+	vis:Dropdown(LX, -6, L["Show"], 200, { { "ALWAYS", L["Always"] }, { "COMBAT", L["Only in combat"] },
+		{ "NOCOMBAT", L["Only out of combat"] } }, function() return db.consBarShow end, set("consBarShow"),
+		L["In combat the bar shows and hides by itself; its key bindings work while it is hidden."])
+	vis:Check(R, -8, L["Only in dungeons and raids"], L["Hidden outside instances."], function() return db.consBarInstance end,
 		set("consBarInstance"))
-	vis:Check(R, -32, "Only in a group", "Hidden while you play alone.", function() return db.consBarGroup end,
+	vis:Check(R, -32, L["Only in a group"], L["Hidden while you play alone."], function() return db.consBarGroup end,
 		set("consBarGroup"))
-	vis:Check(L, -56, "Hidden while dead", "Also as a ghost.", function() return db.consBarHideDead end,
+	vis:Check(LX, -56, L["Hidden while dead"], L["Also as a ghost."], function() return db.consBarHideDead end,
 		set("consBarHideDead"))
-	vis:Check(R, -56, "Hidden on a flight path", nil, function() return db.consBarHideTaxi end, set("consBarHideTaxi"))
-	vis:Text(L, -82, "Right-click a button to choose its item. Place it: Esc > Edit Mode (Snap on: it snaps to "
-		.. "your action buttons). Keys: Esc > Key Bindings > ProcFlare consumables.", 470)
+	vis:Check(R, -56, L["Hidden on a flight path"], nil, function() return db.consBarHideTaxi end, set("consBarHideTaxi"))
+	vis:Text(LX, -82, L["Right-click a button to choose its item. Place it: Esc > Edit Mode (Snap on: it snaps to your action buttons). Keys: Esc > Key Bindings > ProcFlare consumables."], 470)
 	-- the potion rotation (Ben, Dec 24): one switch per kind that can rotate
 	if ns.ConsPage then ns.ConsPage("rotate") end -- its own page (Ben, Dec 25)
-	local rs = win:Section("consrotate", "Potion rotation", 116, "refresh")
+	local rs = win:Section("consrotate", L["Potion rotation"], 116, "refresh")
 	for i, k in ipairs(Rot.KINDS) do
 		local kind, key = k[1], "consBarRotate" .. k[1]
-		rs:Check(i % 2 == 1 and L or R, -6 - floor((i - 1) / 2) * 24, "Rotate: " .. KIND_NAME[kind],
-			"The button shows the strongest " .. KIND_NAME[kind]:lower() .. " in your bags whose buff is not up yet, "
-			.. "then the next one. One already up, or covered by a stronger buff of the same kind (same stat, same "
-			.. "school), is skipped; with all of them up it shows the one that runs out first, dimmed. In combat it "
-			.. "waits for the end of the fight (a check marks a buff that is up). A pinned item stops it.",
+		rs:Check(i % 2 == 1 and LX or R, -6 - floor((i - 1) / 2) * 24, format(L["Rotate: %s"], KIND_NAME[kind]),
+			format(L["The button shows the strongest %s in your bags whose buff is not up yet, then the next one. One already up, or covered by a stronger buff of the same kind (same stat, same school), is skipped; with all of them up it shows the one that runs out first, dimmed. In combat it waits for the end of the fight (a check marks a buff that is up). A pinned item stops it."],
+				GetLocale() == "deDE" and KIND_NAME[kind] or KIND_NAME[kind]:lower()),
 			function() return db[key] and true or false end, function(v)
 				db[key] = v
 				rebuild()
 			end)
 	end
-	rs:Text(L, -80, "Off: the button keeps the best item for your role, as before.", 470)
+	rs:Text(LX, -80, L["Off: the button keeps the best item for your role, as before."], 470)
 end

@@ -2,17 +2,21 @@
 -- The "What's new" window of BencepoUI shows these lines once after an update.
 local _, ns = ...
 ns.WhatsNew = {
-	{ "h", "Fixes" },
-	{ 1, "Paladin: ProcFlare now looks for Infusion of Light during combat too, so it should no longer wait until the fight ends (not yet confirmed in game)." },
-	{ 1, "A proc such as Crusader alerts every time again in combat, not only the first time in a fight." },
-	{ 1, "Own slots on the consumables bar can be added again: right-click the empty slot while placing the bar (\"Move icons\" or Edit Mode)." },
-	{ 1, "The consumables bar switched off in combat disappears when the fight ends." },
-	{ 1, "Less CPU in dungeons and raids: ProcFlare no longer rebuilds the consumables bar every second for spells without a text." },
-	{ 1, "Share settings: Import brings over per proc settings, bar colours and SharedMedia sounds, and no longer lists internal data." },
-	{ 1, "Role \"Automatic\" and the first sound pack read your talents on WoW Forever's new talent system (before, a tank warrior or a feral druid without a group role got the consumables of the first tree)." },
-	{ 1, "Share settings: Import only adds consumables profiles; yours are never replaced or removed. A name you already use gets \"(imported)\"." },
-	{ 1, "Consumables profiles: your character's name shows without a dash at the end." },
-	{ 1, "/pfl cons no longer stops with a Lua error when an elixir, flask or food is missing." },
-	{ 1, "Settings window: Cancel in the colour picker no longer saves a colour, and imported looks keep working without a reload; the version shows only once." },
+	{ 1, "German translation: on a German client the addon speaks German." },
+	{ 1, "Consumables, their buffs and procs are recognised by item and spell ID, so they work on every client language." },
+	{ 1, "New: the proc alerts also run on Classic Era and Burning Crusade Classic Anniversary. Rebuff and the consumables bar follow Forever's rules and stay on Forever for now." },
+	{ 1, "Share settings: Import no longer changes this character's own consumables profile; consumables settings come over only as added profiles. Export takes your latest consumables settings." },
+	{ 1, "Role \"Automatic\" and the first sound pack follow a talent change at once, and are no longer guessed before the talents have loaded." },
+	{ 1, "No Lua error from reading talents where WoW Forever hides values (battlegrounds)." },
+	{ 1, "The consumables bar keeps trying a little longer for item texts that load late, also for items looted later." },
+	{ 1, "Paladin: Infusion of Light no longer shows out of combat when the buff is not up, and no longer sticks after a loading screen." },
+	{ 1, "Less CPU in raids: the consumables bar listens only to your own buff and weapon changes, and the weapon's tooltip is read only while the weapon warning is on." },
+	{ 1, "Settings: the small page switch is easier to read, with larger and brighter text." },
+	{ 1, "Consumables picker: the chosen \"Auto best\" or \"Pinned\" is no longer blurred." },
+	{ 1, "Consumables picker: what an item does is easier to read (brighter text)." },
+	{ 1, "Consumables picker: no more empty boxes instead of signs on Russian clients." },
+	{ 1, "German client: the picker's rotation tags are translated." },
+	{ 1, "German client: Rebuff no longer says \"you\" under the icon and in its tooltip." },
+	{ 1, "New-character import: shows the imbue by name instead of \"AUTO\" or \"LAST\", and character names without a dash at the end." },
 }
-ns.WhatsNewSum = "ba77e64b"
+ns.WhatsNewSum = "3fc96862"

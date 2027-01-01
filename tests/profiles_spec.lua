@@ -18,6 +18,7 @@ local function eq(a, b, what) if a ~= b then error(what .. ": expected " .. tost
 
 local function newSession()
 	local ns = { consKeys = { consBar = true, consBarKindFOOD = true, consBarPos = true } }
+	assert(loadfile("Locales.lua"))("ProcFlare", ns)
 	assert(loadfile("ConsProfiles.lua"))("ProcFlare", ns)
 	return ns
 end

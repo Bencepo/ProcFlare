@@ -7,6 +7,7 @@
 -- Forever does not let addons cast on their own, so the click stays yours.
 
 local _, ns = ...
+local L = ns.L
 local huge = math.huge
 local ipairs, pairs, pcall, tonumber, tostring, unpack, wipe = ipairs, pairs, pcall, tonumber, tostring, unpack, wipe
 local format = string.format
@@ -19,7 +20,7 @@ local function readable(v) return not issecret(v) and v ~= nil end
 
 local BUTTON = "ProcFlareRebuff"
 BINDING_HEADER_PROCFLARE = "ProcFlare"
-_G["BINDING_NAME_CLICK " .. BUTTON .. ":LeftButton"] = "Rebuff: cast the next missing buff"
+_G["BINDING_NAME_CLICK " .. BUTTON .. ":LeftButton"] = L["Rebuff: cast the next missing buff"]
 
 local _, CLASS = UnitClass("player")
 
@@ -48,30 +49,30 @@ local BUFFS = {
 	},
 	MAGE = {
 		{ id = 1459, group = 23028, scope = "group", manaOnly = true, on = true, dur = 1800, gdur = 3600 }, -- Arcane Intellect / Brilliance
-		{ id = 7302, alts = { 168, 6117 }, scope = "self", on = true, label = "Armor" }, -- Ice / Frost / Mage Armor
-		{ id = 604, alts = { 1008 }, scope = "group", on = false, dur = 600, label = "Dampen / Amplify Magic" },
+		{ id = 7302, alts = { 168, 6117 }, scope = "self", on = true, label = L["Armor"] }, -- Ice / Frost / Mage Armor
+		{ id = 604, alts = { 1008 }, scope = "group", on = false, dur = 600, label = L["Dampen / Amplify Magic"] },
 	},
 	WARLOCK = {
-		{ id = 706, alts = { 687 }, scope = "self", on = true, label = "Demon Armor" }, -- Demon Armor / Demon Skin
+		{ id = 706, alts = { 687 }, scope = "self", on = true, label = L["Demon Armor"] }, -- Demon Armor / Demon Skin
 		{ id = 19028, scope = "self", on = true },                                  -- Soul Link (talent)
 		-- Firestone or Spellstone on the main hand (weapon imbues in Forever): the first stone in the bags
-		{ id = "stone", weapon = 16, scope = "self", on = true, label = "Firestone / Spellstone",
+		{ id = "stone", weapon = 16, scope = "self", on = true, label = L["Firestone / Spellstone"],
 			items = { 13603, 13602, 5522, 13701, 13700, 13699, 1254 } },
 		-- Demonic Sacrifice (2 hours in Forever): any of its buffs counts; off, it costs the demon
 		{ id = 18788, alts = { 18789, 18790, 18791, 18792 }, scope = "self", on = false, dur = 7200,
-			label = "Demonic Sacrifice" },
+			label = L["Demonic Sacrifice"] },
 	},
 	SHAMAN = {
 		{ id = 324, scope = "self", on = false, dur = 600 },                        -- Lightning Shield
 		-- any temporary enchant on the hand counts (60 minutes in Forever), so your own imbue is never
 		-- replaced; cast is your choice (#30, imbueFor): Automatic, Last used or a fixed imbue
 		{ id = 8232, alts = { 8024, 8033, 8017 }, weapon = 16, imbue = true, scope = "self", on = true,
-			label = "Weapon imbue" },
+			label = L["Weapon imbue"] },
 	},
 	HUNTER = {
 		{ id = 19506, scope = "self", on = true },                                  -- Trueshot Aura (raid-wide talent)
 		-- any aspect counts; cast is Aspect of the Hawk, else Monkey
-		{ id = 13165, alts = { 13163, 20043, 13161, 13159, 5118 }, scope = "self", on = true, label = "Aspect" },
+		{ id = 13165, alts = { 13163, 20043, 13161, 13159, 5118 }, scope = "self", on = true, label = L["Aspect"] },
 	},
 	WARRIOR = {
 		{ id = 6673, scope = "self", on = false, dur = 180 },                       -- Battle Shout (raid-wide)
@@ -79,10 +80,10 @@ local BUFFS = {
 	ROGUE = {
 		-- poisons are items: any temporary enchant on the weapon counts; cast is the first poison
 		-- in your bags (main hand: Instant first, off hand: Deadly first)
-		{ id = "poisonMH", weapon = 16, scope = "self", on = true, label = "Poison main hand",
+		{ id = "poisonMH", weapon = 16, scope = "self", on = true, label = L["Poison main hand"],
 			items = { 8928, 8927, 8926, 6950, 6949, 6947, 20844, 8985, 8984, 2893, 2892,
 				10922, 10921, 10920, 10918, 9186, 6951, 5237, 3776, 3775 } },
-		{ id = "poisonOH", weapon = 17, scope = "self", on = true, label = "Poison off hand",
+		{ id = "poisonOH", weapon = 17, scope = "self", on = true, label = L["Poison off hand"],
 			items = { 20844, 8985, 8984, 2893, 2892, 8928, 8927, 8926, 6950, 6949, 6947,
 				10922, 10921, 10920, 10918, 9186, 6951, 5237, 3776, 3775 } },
 	},
@@ -91,13 +92,13 @@ local BUFFS = {
 		-- cast per player: Might for warriors and rogues, Wisdom for the rest, Kings for you, always one
 		-- the player does not have from another paladin yet. Salvation is no blessing in Forever.
 		{ id = 19740, alts = { 20217, 19742, 19977, 25782, 25898, 25894, 25890 },
-			scope = "group", own = true, on = true, dur = 3600, label = "Blessing",
+			scope = "group", own = true, on = true, dur = 3600, label = L["Blessing"],
 			choose = { WARRIOR = { 19740, 20217 }, ROGUE = { 19740, 20217 }, any = { 19742, 20217, 19740 },
 				self = { 20217, 19742, 19740 } },
 			-- when the wanted one is taken by another paladin: the next of these
 			fallback = { 20217, 19740, 19742, 19977 } },
 		-- any aura counts; cast is Devotion Aura when none is up
-		{ id = 465, alts = { 7294, 19746, 19876, 19888, 19891, 20218 }, scope = "self", on = true, label = "Aura" },
+		{ id = 465, alts = { 7294, 19746, 19876, 19888, 19891, 20218 }, scope = "self", on = true, label = L["Aura"] },
 		{ id = 25780, scope = "self", on = false, dur = 1800 },                     -- Righteous Fury (tanks)
 	},
 }
@@ -231,7 +232,7 @@ local function learnedAt(im)
 	return id and levelOf(id, 0) or 0
 end
 
-local IMBUE_TEXT = { AUTO = "Automatic", LAST = "Last used" }
+local IMBUE_TEXT = { AUTO = L["Automatic"], LAST = L["Last used"] }
 
 -- What to cast on a hand: spell name, icon, and how it was chosen ("Automatic", "Last used", "Your choice").
 -- Automatic: the imbue whose highest known rank was learned last. A choice you do not know yet: Automatic.
@@ -251,7 +252,7 @@ local function imbueFor(slot)
 		if name then return name, icon, IMBUE_TEXT.LAST end
 	elseif choice ~= "AUTO" then
 		local name, icon = byKey(choice)
-		if name then return name, icon, "Your choice" end
+		if name then return name, icon, L["Your choice"] end
 	end
 	local pick, pickLevel
 	for _, im in ipairs(IMBUES) do
@@ -260,6 +261,15 @@ local function imbueFor(slot)
 	end
 	if not pick then return nil end
 	return knows(pick.ranks[1][1]), spellIcon(pick.ranks[1][1]), IMBUE_TEXT.AUTO
+end
+
+-- For the new-character offer (Share.lua): a saved choice as text.
+function ns.ImbueText(choice)
+	if IMBUE_TEXT[choice] then return IMBUE_TEXT[choice] end
+	for _, im in ipairs(IMBUES) do
+		if im.key == choice then return spellName(im.ranks[1][1]) or choice end
+	end
+	return choice
 end
 
 -- An imbue you cast yourself: remembered for "Last used" (main hand only).
@@ -729,7 +739,7 @@ end
 local function short(unit)
 	local n = UnitName(unit)
 	if not n or issecret(n) then return "" end
-	if (unit == "player") then return "you" end
+	if (unit == "player") then return L["you"] end
 	return n
 end
 
@@ -767,7 +777,7 @@ local function drawPlaceholder()
 	icon:SetDesaturated(true)
 	border:Show()
 	count:SetText("")
-	who:SetText("Rebuff: drag to move")
+	who:SetText(L["Rebuff: drag to move"])
 	pulse:Stop()
 	btn:SetAlpha(0.7)
 	btn:Show()
@@ -791,7 +801,7 @@ local function draw()
 	icon:SetDesaturated(not r.spell)
 	border:SetShown(r.spell and true or false)
 	count:SetText(r.total > 1 and tostring(r.total) or "")
-	who:SetText(r.spell and short(r.unit) or "out of range")
+	who:SetText(r.spell and short(r.unit) or L["out of range"])
 	if not btn:IsShown() then
 		btn:Show()
 		pulse:Play()
@@ -870,9 +880,9 @@ end)
 
 btn:SetScript("OnEnter", function(self)
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	GameTooltip:AddLine("ProcFlare Rebuff")
+	GameTooltip:AddLine(L["ProcFlare Rebuff"])
 	if moveMode then
-		GameTooltip:AddLine("Drag to move. Click Done (or \"Done moving\" in the window) when finished.", 0.8, 0.8, 0.8, true)
+		GameTooltip:AddLine(L["Drag to move. Click Done (or \"Done moving\" in the window) when finished."], 0.8, 0.8, 0.8, true)
 		GameTooltip:Show()
 		return
 	end
@@ -884,19 +894,19 @@ btn:SetScript("OnEnter", function(self)
 			local sub = C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(r.spell)
 			if sub and sub ~= "" and not issecret(sub) then label = label .. " (" .. sub .. ")" end
 		end
-		GameTooltip:AddLine("Next: " .. label .. " on " .. short(r.unit), 1, 1, 1)
+		GameTooltip:AddLine(format(L["Next: %s on %s"], label, short(r.unit)), 1, 1, 1)
 	end
 	for k, e in ipairs(entries) do
 		local n = missing[k] and #missing[k] or 0
-		if n > 0 then GameTooltip:AddDoubleLine(e.cast, n .. " missing", 0.8, 0.8, 0.8, 1, 0.5, 0.3) end
+		if n > 0 then GameTooltip:AddDoubleLine(e.cast, format(L["%s missing"], n), 0.8, 0.8, 0.8, 1, 0.5, 0.3) end
 	end
 	for _, e in ipairs(entries) do
 		if e.def.imbue and e.how and hasWeapon(e.def.weapon) then
-			GameTooltip:AddDoubleLine("Main hand: " .. e.cast, e.how,
+			GameTooltip:AddDoubleLine(format(L["Main hand: %s"], e.cast), e.how,
 				0.8, 0.8, 0.8, 0.55, 0.59, 0.65)
 		end
 	end
-	GameTooltip:AddLine("Click or key: cast. Shift-drag: move.", 0.55, 0.59, 0.65)
+	GameTooltip:AddLine(L["Click or key: cast. Shift-drag: move."], 0.55, 0.59, 0.65)
 	GameTooltip:Show()
 end)
 btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1184,58 +1194,55 @@ end
 function ns.RebuffEditMode()
 	local UI = LibStub and LibStub("BencepoUI-1.0", true)
 	if not (UI and UI.EditMode) then return end
-	UI:EditMode(btn, { addon = "ProcFlare", label = "ProcFlare rebuff", theme = ns.T,
+	UI:EditMode(btn, { addon = "ProcFlare", label = L["ProcFlare rebuff"], theme = ns.T,
 		onEnter = function() return db.rebuff and true or false end,
 		onMoved = savePos,
-		sliders = { { "Icon size", 50, 200, 10, function() return db.rebuffScale or 100 end,
+		sliders = { { L["Icon size"], 50, 200, 10, function() return db.rebuffScale or 100 end,
 			function(v)
 				db.rebuffScale = v
 				applyLayout()
 				if ns.win then ns.win:Refresh() end
-			end, function(v) return v .. " %" end, "Size of the rebuff icon in percent." } } })
+			end, function(v) return v .. " %" end, L["Size of the rebuff icon in percent."] } } })
 end
 
 function ns.RebuffToggle()
 	db.rebuff = not db.rebuff
 	ns.RebuffRefresh()
-	print((PREFIX or "ProcFlare: ") .. "rebuff icon " .. (db.rebuff and "on" or "off"))
+	print((PREFIX or "ProcFlare: ") .. (db.rebuff and L["rebuff icon on"] or L["rebuff icon off"]))
 end
 
 ---------------------------------------------------------------- options
-function ns.RebuffOptions(window, L, R)
+function ns.RebuffOptions(window, LX, R)
 	-- a collapsible section; its height follows the class's buffs (set at the end)
-	local win = window:Section("rebuff", "Rebuff (out of combat)", 200, "refresh")
+	local win = window:Section("rebuff", L["Rebuff (out of combat)"], 200, "refresh")
 	local y = 16
 	local function get(key) return function() return db[key] end end
 	local function set(key) return function(v) db[key] = v; ns.RebuffRefresh() end end
 	local function opt(key) return get(key), set(key) end
-	win:Check(L, y - 24, "Rebuff icon", "One icon for your missing class buffs on you and your group. "
-		.. "Click it or press its key: casts the next missing buff on the next player. Hidden in combat.", opt("rebuff"))
-	win:Check(R, y - 24, "Use party spells", "Casts the party version (Gift of the Wild, Prayer of Fortitude, "
-		.. "Arcane Brilliance) when enough of one party miss the buff and you have the reagent.", opt("rebuffGroup"))
-	win:Check(L, y - 48, "In battlegrounds", "Active in battlegrounds.", opt("rebuffBG"))
-	win:Check(R, y - 48, "In raids", "Active in raids.", opt("rebuffRaid"))
-	win:Check(L, y - 72, "In parties", "Active in a party.", opt("rebuffParty"))
-	win:Check(R, y - 72, "Solo", "Active when you are alone: only your own buffs.", opt("rebuffSolo"))
-	win:Slider(L, y - 104, "Rebuff below", 0, 10, 1, get("rebuffMinutes"), set("rebuffMinutes"),
-		"A buff with less time left counts as missing.", 170, function(v) return v .. " min" end)
-	win:Slider(R, y - 104, "Party spell from", 2, 5, 1, get("rebuffGroupMin"), set("rebuffGroupMin"),
-		"How many players of one party must miss the buff before the party version is cast.", 170,
-		function(v) return v .. " missing" end)
-	win:Slider(L, y - 144, "Icon size", 50, 200, 10, get("rebuffScale"), set("rebuffScale"), "Size of the rebuff icon in percent.", 170,
+	win:Check(LX, y - 24, L["Rebuff icon"], L["One icon for your missing class buffs on you and your group. Click it or press its key: casts the next missing buff on the next player. Hidden in combat."], opt("rebuff"))
+	win:Check(R, y - 24, L["Use party spells"], L["Casts the party version (Gift of the Wild, Prayer of Fortitude, Arcane Brilliance) when enough of one party miss the buff and you have the reagent."], opt("rebuffGroup"))
+	win:Check(LX, y - 48, L["In battlegrounds"], L["Active in battlegrounds."], opt("rebuffBG"))
+	win:Check(R, y - 48, L["In raids"], L["Active in raids."], opt("rebuffRaid"))
+	win:Check(LX, y - 72, L["In parties"], L["Active in a party."], opt("rebuffParty"))
+	win:Check(R, y - 72, L["Solo"], L["Active when you are alone: only your own buffs."], opt("rebuffSolo"))
+	win:Slider(LX, y - 104, L["Rebuff below"], 0, 10, 1, get("rebuffMinutes"), set("rebuffMinutes"),
+		L["A buff with less time left counts as missing."], 170, function(v) return format(L["%s min"], v) end)
+	win:Slider(R, y - 104, L["Party spell from"], 2, 5, 1, get("rebuffGroupMin"), set("rebuffGroupMin"),
+		L["How many players of one party must miss the buff before the party version is cast."], 170,
+		function(v) return format(L["%s missing"], v) end)
+	win:Slider(LX, y - 144, L["Icon size"], 50, 200, 10, get("rebuffScale"), set("rebuffScale"), L["Size of the rebuff icon in percent."], 170,
 		function(v) return v .. " %" end)
-	win:Slider(R, y - 144, "Retry after", 1, 10, 1, get("rebuffRetry"), set("rebuffRetry"),
-		"A buff that did not land (e.g. a stronger one from another player is up) skips that player for this long. "
-		.. "Deaths reset it at once.", 170, function(v) return v .. " min" end)
+	win:Slider(R, y - 144, L["Retry after"], 1, 10, 1, get("rebuffRetry"), set("rebuffRetry"),
+		L["A buff that did not land (e.g. a stronger one from another player is up) skips that player for this long. Deaths reset it at once."], 170, function(v) return format(L["%s min"], v) end)
 
 	-- the class's buffs, two per row
 	local defs = BUFFS[CLASS] or {}
 	local row = y - 184
 	for i, def in ipairs(defs) do
-		local x = (i % 2 == 1) and L or R
-		local name = def.label or spellName(def.id) or ("Spell " .. tostring(def.id))
-		local scope = def.tanksOnly and "you and the tanks of your group" or (def.scope == "group" and "you and your group" or "only you")
-		win:Check(x, row, name, "Check " .. name .. " (" .. scope .. ").",
+		local x = (i % 2 == 1) and LX or R
+		local name = def.label or spellName(def.id) or format(L["Spell %s"], tostring(def.id))
+		local scope = def.tanksOnly and L["you and the tanks of your group"] or (def.scope == "group" and L["you and your group"] or L["only you"])
+		win:Check(x, row, name, format(L["Check %s (%s)."], name, scope),
 			function() return isOn(def) end,
 			function(v) db.rebuffOn[def.id] = v; ns.RebuffRefresh() end)
 		if i % 2 == 0 then row = row - 24 end
@@ -1244,32 +1251,30 @@ function ns.RebuffOptions(window, L, R)
 	-- shaman: which imbue the main hand gets (#30)
 	if CLASS == "SHAMAN" then
 		local function items()
-			local list = { { "AUTO", "Automatic (learned last)" }, { "LAST", "Last used" } }
+			local list = { { "AUTO", L["Automatic (learned last)"] }, { "LAST", L["Last used"] } }
 			for _, im in ipairs(IMBUES) do list[#list + 1] = { im.key, spellName(im.ranks[1][1]) or im.key } end
 			return list
 		end
-		win:Dropdown(L, row - 4, "Imbue main hand", 200, items,
+		win:Dropdown(LX, row - 4, L["Imbue main hand"], 200, items,
 			function() return imbueSaved()[16] or "AUTO" end,
 			function(v)
 				imbueSaved()[16] = v
 				buildEntries()
 				ns.RebuffRefresh()
-			end, "Automatic: the imbue whose highest rank you learned last. Last used: the one you put on your weapon "
-			.. "yourself. A choice you have not learned yet works like Automatic. An imbue already on the weapon is "
-			.. "never replaced.")
+			end, L["Automatic: the imbue whose highest rank you learned last. Last used: the one you put on your weapon yourself. A choice you have not learned yet works like Automatic. An imbue already on the weapon is never replaced."])
 		row = row - 52
 	end
 	if #defs == 0 then
-		win:Text(L, row, "Your class has no buffs to keep up.", 488)
+		win:Text(LX, row, L["Your class has no buffs to keep up."], 488)
 		row = row - 24
 	end
 	-- shows the icon (also with nothing missing) to drag it, together with the proc icons
 	-- the same move mode as the "Move icons" tile on the Alerts page, so it has the same name (menu audit)
-	local move = win:Button("Move icons", 130, function() if ns.ToggleMove then ns.ToggleMove() end end,
-		"Moves every ProcFlare frame, like the tile on the Alerts page: the rebuff icon (with \"Rebuff icon\" on, also when no buff is missing), the proc icons and the consumables bar. Out of combat only.")
-	move:SetPoint("TOPLEFT", L, row - 6)
-	window:OnRefresh(function() move:SetText(moveMode and "Done moving" or "Move icons") end)
-	win:Text(L, row - 40, "Key: Key Bindings > ProcFlare. Macro: /click " .. BUTTON .. ". Shift-drag the icon to move it.", 488)
+	local move = win:Button(L["Move icons"], 130, function() if ns.ToggleMove then ns.ToggleMove() end end,
+		L["Moves every ProcFlare frame, like the tile on the Alerts page: the rebuff icon (with \"Rebuff icon\" on, also when no buff is missing), the proc icons and the consumables bar. Out of combat only."])
+	move:SetPoint("TOPLEFT", LX, row - 6)
+	window:OnRefresh(function() move:SetText(moveMode and L["Done moving"] or L["Move icons"]) end)
+	win:Text(LX, row - 40, format(L["Key: Key Bindings > ProcFlare. Macro: /click %s. Shift-drag the icon to move it."], BUTTON), 488)
 	win.h = -(row - 64)
 	win:Relayout()
 end

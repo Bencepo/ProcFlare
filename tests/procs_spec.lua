@@ -36,6 +36,7 @@ C_UnitAuras = {
 }
 
 local ns = {}
+assert(loadfile("Locales.lua"))("ProcFlare", ns)
 assert(loadfile("ProcFlare.lua"))("ProcFlare", ns)
 local events
 for _, s in ipairs(scripts) do if s[2] == "OnEvent" then events = s end end
