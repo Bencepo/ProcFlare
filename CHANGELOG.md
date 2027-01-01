@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
 
 - German translation: on a German client the addon speaks German.
 - Consumables, their buffs and procs are recognised by item and spell ID, so they work on every client language.
